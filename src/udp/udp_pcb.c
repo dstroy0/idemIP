@@ -17,6 +17,8 @@
 #include "src/udp/udp_options.h"
 #include "src/udp/udp_pcb.h"
 
+#if IDEMIP_ENABLE_UDP
+
 EMBED_BEGIN_DECLS
 
 // One binding: the RFC 768 Source Port and Destination Port with the addresses they belong to, the
@@ -767,3 +769,5 @@ void idemip_udp_pcb_find(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_UDP

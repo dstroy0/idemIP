@@ -22,6 +22,8 @@
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_in.h"
 
+#if IDEMIP_ENABLE_TCP
+
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A borrow that was never cleared carries no mark, so every
@@ -2879,3 +2881,5 @@ void idemip_tcp_sack_sent(TcpPcbCtl *ctl)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_TCP

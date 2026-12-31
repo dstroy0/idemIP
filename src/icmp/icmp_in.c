@@ -18,6 +18,9 @@
 #include "src/icmp/icmp_defines.h"
 #include "src/icmp/icmp_ext.h"
 #include "src/icmp/icmp_in.h"
+
+#if IDEMIP_ENABLE_IPV4
+
 #include "src/ip/ipv4_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -722,3 +725,5 @@ void idemip_icmp_in_error(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

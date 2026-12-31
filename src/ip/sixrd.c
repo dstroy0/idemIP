@@ -12,6 +12,8 @@
 
 #include "src/ip/sixrd.h"
 
+#if IDEMIP_RUNS_SIXRD
+
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -178,3 +180,5 @@ embed_bool idemip_sixrd_option(const embed_u8 *content, embed_u8 len, SixrdDomai
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_RUNS_SIXRD

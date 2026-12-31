@@ -17,6 +17,8 @@
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ip/ip4_addr.h"
 
+#if IDEMIP_ENABLE_IPV4
+
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. ready is the mark clear leaves, so a borrow no one
@@ -150,3 +152,5 @@ void idemip_ip4_addr_mcast_mac_io(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

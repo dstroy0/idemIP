@@ -25,6 +25,8 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/mld/mld6.h"
 
+#if IDEMIP_ENABLE_IPV6
+
 EMBED_BEGIN_DECLS
 
 // The sec 6.1 Retransmission List holds the sources a change adds and the sources it removes, and one
@@ -1935,3 +1937,5 @@ void idemip_mld6_resend(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

@@ -15,6 +15,8 @@
 
 #include "src/nd/dnssl.h"
 
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_DNSSL
+
 #include "ascii_persona_bitorum/ascii_persona_bitorum.h" // the fold of a letter
 
 EMBED_BEGIN_DECLS
@@ -336,3 +338,5 @@ void idemip_dnssl_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_DNSSL

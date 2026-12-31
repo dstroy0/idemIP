@@ -14,6 +14,8 @@
 
 #include "src/raw/raw_pcb.h"
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+
 #include "src/common.h" // idemip_bytes_zero and idemip_bytes_eq, which every binding is matched with
 
 #if IDEMIP_ENABLE_IPV6
@@ -556,3 +558,5 @@ void idemip_raw_pcb_find(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6

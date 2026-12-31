@@ -16,6 +16,8 @@
 
 #include "src/core/stats.h"
 
+#if IDEMIP_ENABLE_ETHERNET
+
 EMBED_BEGIN_DECLS
 
 // The pad below is the width left over, so the width has to cover the counters first.
@@ -366,3 +368,5 @@ void idemip_stats_icmp_count(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

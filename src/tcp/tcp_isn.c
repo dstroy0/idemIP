@@ -23,6 +23,8 @@
 #include "src/sha256.h"    // the PRF
 #include "src/tcp/tcp_isn.h"
 
+#if IDEMIP_ENABLE_TCP
+
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A borrow that was never reset carries no mark, so every
@@ -472,3 +474,5 @@ void idemip_tcp_isn_fastopen_check(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_TCP

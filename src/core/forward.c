@@ -1052,9 +1052,7 @@ void idemip_forward_arrived(embed_u8 *work)
     }
     if (done.result == IDEMIP_IP4_OPTIONS_OK)
     {
-        const embed_bool same = (embed_bool)(EMBED_CALL(memor.cmp, MemoriaCfg, .src = ctx->hdr, .other = args->datagram,
-                                                        .bytes = len) == 0);
-        io->arrived = same ? EMBED_NULL : ctx->hdr;
+        io->arrived = idemip_bytes_eq(ctx->hdr, args->datagram, len) ? EMBED_NULL : ctx->hdr;
         io->status = IDEMIP_OK;
     }
 }

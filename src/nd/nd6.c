@@ -20,6 +20,8 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/nd6.h"
 
+#if IDEMIP_ENABLE_IPV6
+
 EMBED_BEGIN_DECLS
 
 // RFC 4861 sec 5.1 Neighbor Cache: an entry is "keyed on the neighbor's on-link unicast IP address"
@@ -3359,3 +3361,5 @@ void idemip_nd6_solicit_start(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

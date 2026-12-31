@@ -19,6 +19,9 @@
 #include "endian/endian.h"
 #include "src/common.h"
 #include "src/dns/dns.h"
+
+#if IDEMIP_ENABLE_UDP
+
 #include "src/ms.h"
 
 EMBED_BEGIN_DECLS
@@ -2171,3 +2174,5 @@ void idemip_dns_flush(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_UDP

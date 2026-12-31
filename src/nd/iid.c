@@ -12,6 +12,9 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/nd/iid.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/sha256.h" // F()
 
 EMBED_BEGIN_DECLS
@@ -321,3 +324,5 @@ void idemip_iid_reserved(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

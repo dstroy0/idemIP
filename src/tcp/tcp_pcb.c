@@ -20,6 +20,8 @@
 #include "src/tcp/tcp_defines.h"
 #include "src/tcp/tcp_pcb.h"
 
+#if IDEMIP_ENABLE_TCP
+
 EMBED_BEGIN_DECLS
 
 // The heads of the three queues of one TCB, each an index or IDEMIP_TCP_PCB_NONE.
@@ -2001,3 +2003,5 @@ void idemip_tcp_pcb_fastopen_get(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_TCP

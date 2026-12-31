@@ -16,6 +16,9 @@
 #include "src/common_defines.h"
 #include "src/icmp/icmpv6_defines.h"
 #include "src/ip/ip6_forward.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -449,3 +452,5 @@ void idemip_ip6_forward_decide(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

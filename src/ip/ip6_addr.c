@@ -15,6 +15,9 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/ip/ip6_addr.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -211,3 +214,5 @@ void idemip_ip6_addr_match(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

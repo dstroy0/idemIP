@@ -16,6 +16,9 @@
 #include "src/core/output.h"
 #include "src/core/stats.h"
 #include "src/core/tick.h"
+
+#if IDEMIP_ENABLE_ETHERNET
+
 #include "src/netif/ip6_subnets.h"
 #include "src/udp/udp_reass.h"
 
@@ -1482,3 +1485,5 @@ void idemip_tick_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

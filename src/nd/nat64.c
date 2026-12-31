@@ -16,6 +16,8 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/nat64.h"
 
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_NAT64
+
 EMBED_BEGIN_DECLS
 
 // The mark that clear leaves in the context.
@@ -590,3 +592,5 @@ void idemip_nat64_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_NAT64

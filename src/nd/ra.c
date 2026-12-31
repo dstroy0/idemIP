@@ -18,6 +18,9 @@
 #include "src/nd/dnssl.h"
 #include "src/nd/nat64.h"
 #include "src/nd/ra.h"
+
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_ND6_ROUTER
+
 #include "src/nd/rdnss.h"
 
 EMBED_BEGIN_DECLS
@@ -1320,3 +1323,5 @@ void idemip_ra_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_ND6_ROUTER

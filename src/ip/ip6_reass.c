@@ -16,6 +16,9 @@
 #include "src/common_defines.h"
 #include "src/ip/ecn.h"
 #include "src/ip/ip6_reass.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -974,3 +977,5 @@ void idemip_ip6_reass_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

@@ -16,6 +16,8 @@
 #include "src/arp/arp_defines.h"
 #include "src/autoip/autoip.h"
 
+#if IDEMIP_ENABLE_IPV4
+
 EMBED_BEGIN_DECLS
 
 // The mark clear leaves in the context. A borrow that was never cleared reads something else here and
@@ -406,3 +408,5 @@ void idemip_autoip_tick(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

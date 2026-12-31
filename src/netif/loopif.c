@@ -17,6 +17,8 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/netif/loopif.h"
 
+#if IDEMIP_ENABLE_ETHERNET
+
 EMBED_BEGIN_DECLS
 
 // The stamp clear writes into the context. Every other entry refuses a borrow without it, so bytes
@@ -357,3 +359,5 @@ void idemip_loopif_owns6(embed_u8 *work)
 #endif // IDEMIP_ENABLE_IPV6
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

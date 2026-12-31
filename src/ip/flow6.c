@@ -9,6 +9,9 @@
 #include "src/idemip_config.h" // the entry point: the enable gate below, and the widths
 
 #include "src/ip/flow6.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/sha256.h" // the hash
 
 EMBED_BEGIN_DECLS
@@ -126,3 +129,5 @@ void idemip_flow6_label(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

@@ -14,6 +14,9 @@
 
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/vlan.h"
+
+#if IDEMIP_ENABLE_ETHERNET
+
 #include "src/ethernet/vlan_defines.h" // the C-Tag layout, and ethernet's behind it
 
 EMBED_BEGIN_DECLS
@@ -263,3 +266,5 @@ void idemip_vlan_split(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

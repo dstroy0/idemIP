@@ -17,6 +17,8 @@
 #include "src/udp/udp_defines.h"
 #include "src/udp/udplite.h"
 
+#if IDEMIP_ENABLE_UDP
+
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A borrow that was never cleared carries no mark, so every
@@ -279,3 +281,5 @@ void idemip_udplite_build_io(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_UDP

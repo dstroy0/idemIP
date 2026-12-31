@@ -16,6 +16,8 @@
 
 #include "src/core/dispatch.h"
 
+#if IDEMIP_ENABLE_ETHERNET
+
 #include "src/ip/pseudo.h"
 
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
@@ -6885,3 +6887,5 @@ void idemip_dispatch_wait(embed_u8 *work)
 #endif // IDEMIP_ENABLE_TCP
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

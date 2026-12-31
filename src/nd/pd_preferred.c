@@ -13,6 +13,9 @@
 #include "endian/endian.h"
 #include "src/ip/ip6_addr.h"
 #include "src/nd/pd_preferred.h"
+
+#if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_PD_PREFERRED
+
 #include "src/scale.h"
 
 EMBED_BEGIN_DECLS
@@ -281,3 +284,5 @@ void idemip_pd_preferred_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_PD_PREFERRED

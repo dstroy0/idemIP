@@ -15,6 +15,9 @@
 #include "src/common_defines.h"
 #include "src/ip/ecn.h"
 #include "src/ip/ip4_reass.h"
+
+#if IDEMIP_ENABLE_IPV4
+
 #include "src/ip/ipv4_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -941,3 +944,5 @@ void idemip_ip4_reass_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

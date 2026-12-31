@@ -15,6 +15,8 @@
 
 #include "src/core/timeouts.h"
 
+#if IDEMIP_ENABLE_ETHERNET
+
 EMBED_BEGIN_DECLS
 
 // One slot, padded to its published width so slot i sits at (i << SHIFT) and no index multiplies.
@@ -324,3 +326,5 @@ void idemip_timeouts_expire(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

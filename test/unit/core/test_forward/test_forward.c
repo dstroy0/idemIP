@@ -550,6 +550,32 @@ void test_a_timestamp_has_the_time_by_default(void)
 #endif
 }
 
+// A datagram can end with its header, and its buffer can end there too. With no time to put in, it stays as it is. The
+// sanitizers show a read past its end.
+//
+// RFC 1812 sec 5.2.1: "when a packet is delivered locally to the router, its IP header MUST NOT be modified in any way
+// (except that a router may be required to insert a timestamp into any Timestamp options in the IP header)."
+void test_a_datagram_that_ends_with_its_header_stays_as_it_is(void)
+{
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_FORWARD_OPTIONS
+    static embed_u8 datagram[IDEMIP_IPV4_HDR_LEN + 8u];
+    const embed_u8 *const ip = r_datagram4(R4_HOST0, R4_OWN0, EMBED_SIZEOF(datagram) - IDEMIP_IPV4_HDR_LEN, 0u);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = datagram, .src = ip, .bytes = IDEMIP_IPV4_HDR_LEN);
+    for (unsigned i = IDEMIP_IPV4_HDR_LEN; i < EMBED_SIZEOF(datagram); i++)
+    {
+        datagram[i] = IDEMIP_IP4_OPT_NOP;
+    }
+    idemip_ip4_recksum(datagram);
+    io()->input_args = arrival(0u);
+    io()->input_args.datagram = datagram;
+    Forward.arrived(r.forward);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io()->status);
+    TEST_ASSERT_NULL(io()->arrived);
+#else
+    TEST_IGNORE_MESSAGE("the build has no option of a router");
+#endif
+}
+
 // RFC 1812 sec 5.2.2: a strict source route names each router, so a datagram for another host is off its route. The
 // answer is a Parameter Problem "with the pointer pointing at the offending packet's IP destination address".
 //

@@ -337,11 +337,14 @@ def jobs(tree):
         ]),
         "vectors": ([tree.make("test_crypto_kat", "test_rsa_kat"), tree.test("test_(crypto|rsa)_kat")],
                     [("a wrong answer in the table %s" % table, wrong_answers(name, table), r"\*\*\*Failed") for name, table in tables(tree)]),
-        "each": ([[sys.executable, "tools/dev_env/eachoff.py", tree.build, "-G", "Ninja", "--only", "IDEMIP_ENABLE_TCP_DSACK"]], [
+        "each": ([[sys.executable, "tools/dev_env/eachoff.py", tree.build, "-G", "Ninja", "--only", "IDEMIP_ENABLE_TCP_DSACK",
+                   "--only", "IDEMIP_ENABLE_SIXRD"]], [
             ("a call of a function that the build has with a feature alone",
              behind("src/tcp/tcp.c", "\n#if IDEMIP_ENABLE_TCP_DSACK\nstatic embed_u32 planted(void)\n{\n    return 1u;\n}\n#endif\n"
                                      "embed_u32 idemip_planted(void);\nembed_u32 idemip_planted(void)\n{\n    return planted();\n}\n"),
              r"IDEMIP_ENABLE_TCP_DSACK off: src/tcp/tcp\.c"),
+            ("a file with no switch around its content, which CMake leaves out",
+             once("src/ip/sixrd.c", "#if IDEMIP_RUNS_SIXRD\n", "#if 1\n"), r"IDEMIP_ENABLE_SIXRD off: src/ip/sixrd\.c"),
         ]),
     }
 

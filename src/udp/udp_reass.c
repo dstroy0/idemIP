@@ -19,6 +19,8 @@
 #include "src/udp/udp_defines.h"
 #include "src/udp/udp_reass.h"
 
+#if IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS
+
 EMBED_BEGIN_DECLS
 
 // The mark that clear leaves in the context.
@@ -435,3 +437,5 @@ void idemip_udp_reass_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_UDP_OPTIONS

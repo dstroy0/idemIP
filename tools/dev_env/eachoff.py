@@ -6,9 +6,13 @@
 A build with every feature on, and one with every feature off, do not show a function that one #if holds and code
 outside that #if calls. Only a build with that one feature off shows it. For each option IDEMIP_ENABLE_ of
 CMakeLists.txt, this tool has CMake configure a build with that option off, and the compiler then checks each file
-of src/ that this build names. It makes no object file, so it does not link. A feature that needs the one that is off
-goes off with it, as add_child_option says. The capabilities (ETHERNET, IPV4, IPV6, TCP, UDP) are not features of this
-kind: the matrix of capabilities.yml builds each legal set of them.
+of src/. It makes no object file, so it does not link. A feature that needs the one that is off goes off with it, as
+add_child_option says. The matrix of capabilities.yml builds each legal set of the capabilities (ETHERNET, IPV4, IPV6,
+TCP, UDP), and this tool has each of them off alone.
+
+CMakeLists.txt leaves a file out where its feature is off. Another build tool can compile each file of src/ and have the
+switches alone, so a file that the build does not name must compile too. It takes the options of the files that the
+build names.
 
     python tools/dev_env/eachoff.py build/each
     python tools/dev_env/eachoff.py build/each --only IDEMIP_ENABLE_TCP_AO
@@ -18,6 +22,7 @@ compile, so CI can run it as a gate.
 """
 import argparse
 import concurrent.futures
+import glob
 import json
 import os
 import re
@@ -26,10 +31,10 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT_OPTION = re.compile(r"^add_root_option\((IDEMIP_ENABLE_[A-Z0-9_]+)", re.M)
 OPTION = re.compile(r"^(?:option|add_child_option)\((IDEMIP_ENABLE_[A-Z0-9_]+)", re.M)
 # A feature, and the parents of which it needs one. A feature that needs two of them has two calls.
 CHILD = re.compile(r'^add_child_option\((IDEMIP_ENABLE_\w+) "[^"]*" \S+\s+"[^"]*"\s+([^)]+)\)', re.M)
-CAPABILITIES = {"IDEMIP_ENABLE_" + one for one in ("ETHERNET", "IPV4", "IPV6", "TCP", "UDP")}
 # A feature that is off leaves some helpers with no caller, and that is no defect of the build.
 CHECK = ["-fsyntax-only", "-Werror", "-Wno-error=unused-function", "-Wno-error=unused-variable"]
 
@@ -57,7 +62,7 @@ def configure(directory, more):
 
 
 def commands(directory):
-    """(path, words, directory) of each file of src/ in the library of a build, with no output file."""
+    """(path, words, directory) of each file of src/, with no output file. The build has no command for a file that it leaves out."""
     with open(os.path.join(directory, "compile_commands.json"), encoding="utf-8") as handle:
         whole = json.load(handle)
     out = []
@@ -75,8 +80,17 @@ def commands(directory):
                 skip = True
             elif word not in ("-c", "-MD"):
                 kept.append(word)
-        out.append((path, kept, one["directory"]))
-    return out
+        out.append((path, kept, one["directory"], one["file"]))
+    named = {path for path, _, _, _ in out}
+    left = {one.replace(os.sep, "/") for one in glob.glob("src/**/*.c", root_dir=ROOT, recursive=True)} - named
+    pattern = next(((words, where, source) for _, words, where, source in out if source in words), None)
+    if left and not pattern:
+        raise SystemExit("%s has no command that this tool can read" % directory)
+    whole = [(path, words, where) for path, words, where, _ in out]
+    for path in sorted(left):
+        words, where, source = pattern
+        whole.append((path, [os.path.join(ROOT, path) if word == source else word for word in words], where))
+    return whole
 
 
 def check(job):
@@ -96,7 +110,7 @@ def main():
     args, more = parser.parse_known_args()
     with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as handle:
         text = handle.read()
-    features = [one for one in dict.fromkeys(OPTION.findall(text)) if one not in CAPABILITIES]
+    features = list(dict.fromkeys(ROOT_OPTION.findall(text) + OPTION.findall(text)))
     needs = [(child, parents.split()) for child, parents in CHILD.findall(text)]
     if len(needs) != len(re.findall(r"^add_child_option\(", text, re.M)):
         raise SystemExit("CMakeLists.txt has an add_child_option that this tool cannot read")

@@ -17,6 +17,8 @@
 #include "src/ethernet/mii_defines.h"
 #include "src/ethernet/phy.h"
 
+#if IDEMIP_ENABLE_ETHERNET
+
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A claimed descriptor is tracked so a release without a
@@ -233,3 +235,5 @@ void idemip_phy_mdio_write(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

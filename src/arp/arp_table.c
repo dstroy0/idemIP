@@ -14,6 +14,9 @@
 
 #include "src/arp/arp_defines.h"
 #include "src/arp/arp_table.h"
+
+#if IDEMIP_ENABLE_IPV4
+
 #include "src/ethernet/ethernet_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -976,3 +979,5 @@ void idemip_arp_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

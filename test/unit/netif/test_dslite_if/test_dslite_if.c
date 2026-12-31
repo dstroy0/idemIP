@@ -148,6 +148,9 @@ void test_a_packet_is_one_of_the_aftr(void)
 void test_a_name_that_no_question_can_have_is_refused(void)
 {
     static const embed_u8 good[] = {4u, 'a', 'f', 't', 'r', 1u, 'x', 0u};
+    // The search of a label of this length has a word of 32 and of 64 bits that starts in the label and ends past the
+    // name.
+    static const embed_u8 wide[] = {12u, 'a', 'f', 't', 'r', '-', '1', '2', '3', '4', '5', '6', '7', 0u};
     static const embed_u8 dotted[] = {4u, 'a', '.', 't', 'r', 0u};
     static const embed_u8 zeroed[] = {4u, 'a', 0u, 't', 'r', 0u};
     static const embed_u8 root[] = {0u};
@@ -160,6 +163,7 @@ void test_a_name_that_no_question_can_have_is_refused(void)
         embed_u8 len;
         IdemIpStatus status;
     } list[] = {{good, EMBED_SIZEOF(good), IDEMIP_OK},
+                {wide, EMBED_SIZEOF(wide), IDEMIP_OK},
                 {dotted, EMBED_SIZEOF(dotted), IDEMIP_ERR},
                 {zeroed, EMBED_SIZEOF(zeroed), IDEMIP_ERR},
                 {root, EMBED_SIZEOF(root), IDEMIP_ERR},

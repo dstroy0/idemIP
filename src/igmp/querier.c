@@ -730,6 +730,20 @@ static void querier_lower(QuerierGroupFields *g, const QuerierLink *l, const Que
     }
 }
 
+// Whether the address @p one is lower than @p other. memor.cmp reads whole words, and an address of IPv4 can end inside
+// one. So the compare is of two copies that have the room.
+static embed_bool querier_addr_below(const embed_u8 *one, const embed_u8 *other, embed_word width)
+{
+    embed_u8 left[IDEMIP_QUERIER_ADDR_LEN];
+    embed_u8 right[IDEMIP_QUERIER_ADDR_LEN];
+    mmgr_buf_zero(left, EMBED_SIZEOF(left));
+    mmgr_buf_zero(right, EMBED_SIZEOF(right));
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = left, .src = one, .bytes = width);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = right, .src = other, .bytes = width);
+    return (embed_bool)(EMBED_CALL(memor.cmp, MemoriaCfg, .src = left, .other = right, .bytes = EMBED_SIZEOF(left)) <
+                        0);
+}
+
 // RFC 9776 sec 6.6.2: "When a router receives a General Query with a lower IP address, it sets the
 // Other-Querier-Present Timer to [Other Querier Present Interval] and ceases to send general queries on the network if
 // it was the previously elected querier." RFC 9776 sec 8.5: "This value MUST be ([Robustness Variable] times [Query
@@ -759,8 +773,7 @@ void idemip_querier_query(embed_u8 *work)
     QuerierLink *const l = querier_link(work, a->ip_version, a->netif);
     if (a->group == EMBED_NULL)
     {
-        if (EMBED_CALL(memor.cmp, MemoriaCfg, .src = a->from, .other = a->own, .bytes = querier_width(a->ip_version)) >=
-            0)
+        if (!querier_addr_below(a->from, a->own, querier_width(a->ip_version)))
         {
             return;
         }

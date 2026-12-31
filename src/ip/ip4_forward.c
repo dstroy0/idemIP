@@ -14,6 +14,9 @@
 
 #include "src/icmp/icmp_defines.h"
 #include "src/ip/ip4_forward.h"
+
+#if IDEMIP_ENABLE_IPV4
+
 #include "src/ip/ipv4_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -677,3 +680,5 @@ void idemip_ip4_forward_decide(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

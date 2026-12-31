@@ -23,6 +23,8 @@
 #include "src/core/output.h"
 #include "src/igmp/igmp.h"
 
+#if IDEMIP_ENABLE_IPV4
+
 EMBED_BEGIN_DECLS
 
 // The mark clear leaves in the context. A borrow that was never cleared reads something else here and
@@ -1918,3 +1920,5 @@ const embed_u8 *idemip_igmp_msg_sources(const embed_u8 *m)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

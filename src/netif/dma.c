@@ -19,6 +19,8 @@
 #include "src/ethernet/ethernet_defines.h"
 #include "src/netif/dma.h"
 
+#if IDEMIP_ENABLE_ETHERNET
+
 EMBED_BEGIN_DECLS
 
 // The stamp clear writes into the context. Every other entry refuses a borrow without it, so bytes
@@ -579,3 +581,5 @@ void idemip_dma_pinned(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_ETHERNET

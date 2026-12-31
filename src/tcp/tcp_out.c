@@ -31,6 +31,8 @@
 #include "src/tcp/tcp_isn.h"
 #include "src/tcp/tcp_out.h"
 
+#if IDEMIP_ENABLE_TCP
+
 EMBED_BEGIN_DECLS
 
 // The one definition, private to this TU. A borrow that was never cleared carries no mark, so every
@@ -6833,3 +6835,5 @@ void idemip_tcp_out_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_TCP

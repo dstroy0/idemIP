@@ -17,6 +17,8 @@
 #include "src/ip/ipv6_defines.h"
 #include "src/nd/dad.h"
 
+#if IDEMIP_ENABLE_IPV6
+
 EMBED_BEGIN_DECLS
 
 // The mark clear leaves in the context. A borrow that was never cleared reads something else here and
@@ -862,3 +864,5 @@ void idemip_dad_wait(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

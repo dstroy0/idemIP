@@ -116,8 +116,8 @@ jobs:
           cmake -S . -B build/mutate2 $options $VECTORS $OLDER
           cmake --build build/mutate
           cmake --build build/mutate2
-          cmake -S . -B build/sanitized $options -DIDEMIP_CRYPTO_ALL=ON "-DCMAKE_C_FLAGS=-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
-          cmake --build build/sanitized --target test_dslite_if
+          cmake -S . -B build/sanitized $options -DIDEMIP_CRYPTO_ALL=ON -DIDEMIP_WORD_BITS=64 "-DCMAKE_C_FLAGS=-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+          cmake --build build/sanitized --target test_dslite_if test_forward test_querier
 
       - name: Check that the evidence of each clause finds a fault in its code
         run: python3 tools/dev_env/tracemutate.py build/mutate build/mutate2 --check

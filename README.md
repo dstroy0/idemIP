@@ -514,7 +514,7 @@ python test/harness.py build --list                each set: one IP version, no 
 python test/harness.py build ip4-only features-off two sets at the same time
 python test/harness.py build all --suite test_tick one suite
 python test/harness.py build target-powerpc        each suite on PowerPC in an emulator; target-thumb2 and target-s390x too
-python test/harness.py each                        the library with each feature off alone
+python test/harness.py each                        each file of src/ with each switch off alone, and with no list of files from CMake
 python test/harness.py coverage                    each line and branch of src/ that no case takes; needs gcovr
 python test/harness.py check                       the checks that need no build
 python test/harness.py format                      clang-format over the changed C files

@@ -30,7 +30,7 @@ OLDER = ["IDEMIP_ENABLE_TCP_RACK=OFF", "IDEMIP_ENABLE_TCP_CUBIC=OFF", "IDEMIP_EN
 FAULTS = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_CASE_SELECT=ON", "IDEMIP_LTO=OFF"]
 # The sanitizers, and the suites of the defects that only they show: a read past the end of an object changes no result.
 SANITIZED = "CMAKE_C_FLAGS=-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
-SANITIZED_SUITES = ["test_dslite_if"]
+SANITIZED_SUITES = ["test_dslite_if", "test_forward", "test_querier"]
 # The builds that `verify` compares: the name, the compiler, the flags, LTO, and more options. A header of the kernel is at
 # another place for 32 bits, and the last flag has it.
 VERIFIED = (
@@ -101,7 +101,8 @@ def build_sets():
     sets["features-off"] = sorted({one + "=OFF" for one in options if one not in keep})
     for bits in ("16", "32", "64"):
         sets["word-" + bits] = ["IDEMIP_WORD_BITS=" + bits, "IDEMIP_CRYPTO_ALL=ON"]
-    sets["sanitizers"] = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON", SANITIZED]
+    for name, bits in (("sanitizers", "32"), ("sanitizers-64", "64")):
+        sets[name] = ["CMAKE_BUILD_TYPE=Debug", "IDEMIP_LTO=OFF", "IDEMIP_CRYPTO_ALL=ON", "IDEMIP_WORD_BITS=" + bits, SANITIZED]
     for name, compiler, emulator, flags in TARGETS:
         sets["target-" + name] = ["CMAKE_SYSTEM_NAME=Linux", "CMAKE_SYSTEM_PROCESSOR=" + name, "CMAKE_C_COMPILER=%s-gcc" % compiler,
                                   "CMAKE_C_FLAGS=" + flags, "CMAKE_EXE_LINKER_FLAGS=-static",
@@ -642,9 +643,10 @@ def cmd_regress(a):
     def work(name, more, suites):
         return build_one(name, common + more, tree, jobs, suites, "build/" + name, False)
 
-    # A defect can be in code that a later method takes the place of, and one can be a read that changes no result.
+    # A defect can be in code that a later method takes the place of, and one can be a read that changes no result. The
+    # widest word goes the farthest past an end.
     names = ("mutate", "mutate2", "sanitized")
-    if not at_once(a, [lambda one=one: work(*one) for one in zip(names, ([], OLDER, [SANITIZED]), (None, None, SANITIZED_SUITES))]):
+    if not at_once(a, [lambda one=one: work(*one) for one in zip(names, ([], OLDER, [SANITIZED, "IDEMIP_WORD_BITS=64"]), (None, None, SANITIZED_SUITES))]):
         return 1
     command = [sys.executable, "tools/dev_env/regress.py", "measure"] + ["build/" + name for name in names]
     return subprocess.run(command + (["--only", a.only] if a.only else []), cwd=tree, check=False).returncode

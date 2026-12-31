@@ -16,6 +16,8 @@
 #include "src/ip/ipv4_defines.h"
 #include "src/pmtu/pmtu4.h"
 
+#if IDEMIP_ENABLE_IPV4
+
 EMBED_BEGIN_DECLS
 
 // The mark clear leaves in the context. A borrow that was never cleared reads zero here and every
@@ -357,3 +359,5 @@ void idemip_pmtu4_age(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

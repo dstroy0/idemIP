@@ -14,6 +14,9 @@
 
 #include "src/ethernet/ethernet_defines.h"
 #include "src/ethernet/ethip6.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/ip/ipv6_defines.h"
 
 EMBED_BEGIN_DECLS
@@ -157,3 +160,5 @@ void idemip_ethip6_linklocal(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

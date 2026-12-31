@@ -15,6 +15,9 @@
 
 #include "endian/endian.h"
 #include "src/dhcp/dhcp4.h"
+
+#if IDEMIP_ENABLE_IPV4
+
 #include "src/md5.h"
 #include "src/shuffle.h" // the order of the options, RFC 7844 sec 3.1
 
@@ -2791,3 +2794,5 @@ void idemip_dhcp4_inform(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV4

@@ -14,6 +14,8 @@
 
 #include "src/tcp/tcp_ao.h"
 
+#if IDEMIP_ENABLE_TCP
+
 #include "src/ip/pseudo.h"
 
 #include "endian/endian.h"
@@ -913,3 +915,5 @@ void idemip_tcp_ao_check(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_TCP

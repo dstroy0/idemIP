@@ -86,9 +86,9 @@ int main(void)
   run_test(test_a_bind_refuses_what_makes_no_tunnel, "test_a_bind_refuses_what_makes_no_tunnel", 105);
   run_test(test_a_packet_is_one_of_the_aftr, "test_a_packet_is_one_of_the_aftr", 121);
   run_test(test_a_name_that_no_question_can_have_is_refused, "test_a_name_that_no_question_can_have_is_refused", 148);
-  run_test(test_the_same_name_changes_nothing, "test_the_same_name_changes_nothing", 181);
-  run_test(test_the_tick_of_a_tunnel_with_no_resolver, "test_the_tick_of_a_tunnel_with_no_resolver", 197);
-  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 225);
+  run_test(test_the_same_name_changes_nothing, "test_the_same_name_changes_nothing", 185);
+  run_test(test_the_tick_of_a_tunnel_with_no_resolver, "test_the_tick_of_a_tunnel_with_no_resolver", 201);
+  run_test(test_an_entry_refuses_a_borrow_that_is_not_ready, "test_an_entry_refuses_a_borrow_that_is_not_ready", 229);
 
   return UNITY_END();
 }

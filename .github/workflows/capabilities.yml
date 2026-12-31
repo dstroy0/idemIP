@@ -115,10 +115,15 @@ jobs:
         if: always()
         run: python3 tools/dev_env/versions.py
 
-  # Each suite with the address sanitizer and the undefined behavior sanitizer. The first finding ends the program.
+  # Each suite with the address sanitizer and the undefined behavior sanitizer. The first finding ends the program. A read of a
+  # whole word goes past the end of an object by another count of octets for each width, so the two widths have a run each.
   sanitizers:
-    name: sanitizers
+    name: sanitizers word ${{ matrix.word }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        word: [32, 64]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -135,6 +140,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug
           -DIDEMIP_LTO=OFF
           -DIDEMIP_CRYPTO_ALL=ON
+          -DIDEMIP_WORD_BITS=${{ matrix.word }}
           -DCMAKE_C_FLAGS="-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
 
       - name: Build

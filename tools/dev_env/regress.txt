@@ -309,8 +309,8 @@ test_tcp_send.test_a_size_that_a_probe_finds_is_for_each_connection_of_the_path
 [a router leaves its time out of a datagram for itself]
 src/core/forward.c
 test_router_link.test_a_router_puts_its_time_in_a_datagram_for_itself
--        io->arrived = same ? EMBED_NULL : ctx->hdr;
-+        io->arrived = same ? ctx->hdr : EMBED_NULL;
+-        io->arrived = idemip_bytes_eq(ctx->hdr, args->datagram, len) ? EMBED_NULL : ctx->hdr;
++        io->arrived = idemip_bytes_eq(ctx->hdr, args->datagram, len) ? ctx->hdr : EMBED_NULL;
 
 [an Echo Reply of a router has its time two times]
 src/core/dispatch.c
@@ -414,3 +414,18 @@ test_dslite_if.test_a_name_that_no_question_can_have_is_refused
 -            EMBED_CALL(memor.chr, MemoriaCfg, .src = out + at, .val = 0u, .bytes = label) != EMBED_NULL)
 +        if (EMBED_CALL(memor.chr, MemoriaCfg, .src = name + at + 1u, .val = (embed_u8)'.', .bytes = label) != EMBED_NULL ||
 +            EMBED_CALL(memor.chr, MemoriaCfg, .src = name + at + 1u, .val = 0u, .bytes = label) != EMBED_NULL)
+
+[the compare of a header reads past the end of its datagram]
+src/core/forward.c
+test_forward.test_a_datagram_that_ends_with_its_header_stays_as_it_is
+-        io->arrived = idemip_bytes_eq(ctx->hdr, args->datagram, len) ? EMBED_NULL : ctx->hdr;
++        io->arrived = (EMBED_CALL(memor.cmp, MemoriaCfg, .src = ctx->hdr, .other = args->datagram, .bytes = len) == 0)
++                          ? EMBED_NULL
++                          : ctx->hdr;
+
+[the compare of two addresses of IPv4 reads past their end]
+src/igmp/querier.c
+test_querier.test_the_router_with_the_lowest_address_is_the_querier
+-        if (!querier_addr_below(a->from, a->own, querier_width(a->ip_version)))
++        if (EMBED_CALL(memor.cmp, MemoriaCfg, .src = a->from, .other = a->own, .bytes = querier_width(a->ip_version)) >=
++            0)

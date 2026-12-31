@@ -19,6 +19,9 @@
 
 #include "endian/endian.h"
 #include "src/dhcp/dhcp6.h"
+
+#if IDEMIP_ENABLE_IPV6
+
 #include "src/ip/ipv6_defines.h"
 #include "src/md5.h"
 #include "src/ms.h"
@@ -3254,3 +3257,5 @@ void idemip_dhcp6_decline(embed_u8 *work)
 }
 
 EMBED_END_DECLS
+
+#endif // IDEMIP_ENABLE_IPV6

@@ -9,7 +9,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | [arp](arp.md) | 80 |
 | [autoip](autoip.md) | 52 |
 | [base](base.md) | 104 |
-| [core](core.md) | 642 |
+| [core](core.md) | 643 |
 | [crypto](crypto.md) | 275 |
 | [dhcp](dhcp.md) | 342 |
 | [dns](dns.md) | 165 |
