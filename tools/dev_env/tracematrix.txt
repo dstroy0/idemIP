@@ -5007,7 +5007,7 @@ src/sha256.c:idemip_sha256_hmac_begin 61dcb2cbab68 a44a25a16d4d
 src/sha256.c:idemip_sha256_hmac_finish 6fec3d5d9c1f cc06ffe720ea
 src/sha256.c:idemip_sha256_take b8674ca38d1e 89efb5edf559
 src/sha256.c:sha224_h0 d848f8098ef5 680227c2129a
-src/sha256.c:sha256_block e4310bf4df99 139900d7fc9d
+src/sha256.c:sha256_block 133f5993a517 139900d7fc9d
 src/sha256.c:sha256_bsig0 4e2027df5b20 139900d7fc9d
 src/sha256.c:sha256_bsig1 53abb933e761 139900d7fc9d
 src/sha256.c:sha256_ch 96af8ea89672 532a2598612e
@@ -5016,6 +5016,7 @@ src/sha256.c:sha256_give 254a2ec21e9e cc06ffe720ea
 src/sha256.c:sha256_h0 3e07a6167813 7f33643850a6
 src/sha256.c:sha256_k 2655cbcbfd65 ce26e2cbf851
 src/sha256.c:sha256_key_block 27756584c79d a44a25a16d4d
+src/sha256.c:sha256_load 480c09cf18e1 139900d7fc9d
 src/sha256.c:sha256_maj 4052bfa0039e 139900d7fc9d
 src/sha256.c:sha256_rotr 4e86c17ad864 139900d7fc9d
 src/sha256.c:sha256_run c977d0b6a8f9 139900d7fc9d

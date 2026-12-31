@@ -105,6 +105,14 @@ static embed_u32 sha256_ssig1(embed_u32 x)
     return sha256_rotr(x, 17U) ^ sha256_rotr(x, 19U) ^ (x >> 10U);
 }
 
+// One word of the block. The operands of the read end with this function, so the sixteen reads share one place on the
+// stack.
+static embed_u32 sha256_load(const embed_u8 *src)
+{
+    // Explicit cast narrows the read to its width.
+    return (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = src, .width = MMGR_ENDIAN_32);
+}
+
 // Compress one 512-bit block into the hash words at @p h, FIPS 180-4 sec 6.2.2 steps 1 to 4. The block is whole: the
 // caller does the padding and the length.
 //
@@ -113,38 +121,22 @@ static embed_u32 sha256_ssig1(embed_u32 x)
 // the loop does sixteen rounds in one pass, and no word moves.
 static void sha256_block(embed_u32 *h, const embed_u8 *blk)
 {
-    // Explicit cast narrows the read to its width.
-    embed_u32 m0 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m1 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 4, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m2 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 8, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m3 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 12, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m4 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 16, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m5 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 20, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m6 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 24, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m7 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 28, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m8 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 32, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m9 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 36, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m10 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 40, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m11 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 44, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m12 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 48, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m13 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 52, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m14 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 56, .width = MMGR_ENDIAN_32);
-    // Explicit cast narrows the read to its width.
-    embed_u32 m15 = (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg, .src = blk + 60, .width = MMGR_ENDIAN_32);
+    embed_u32 m0 = sha256_load(blk);
+    embed_u32 m1 = sha256_load(blk + 4);
+    embed_u32 m2 = sha256_load(blk + 8);
+    embed_u32 m3 = sha256_load(blk + 12);
+    embed_u32 m4 = sha256_load(blk + 16);
+    embed_u32 m5 = sha256_load(blk + 20);
+    embed_u32 m6 = sha256_load(blk + 24);
+    embed_u32 m7 = sha256_load(blk + 28);
+    embed_u32 m8 = sha256_load(blk + 32);
+    embed_u32 m9 = sha256_load(blk + 36);
+    embed_u32 m10 = sha256_load(blk + 40);
+    embed_u32 m11 = sha256_load(blk + 44);
+    embed_u32 m12 = sha256_load(blk + 48);
+    embed_u32 m13 = sha256_load(blk + 52);
+    embed_u32 m14 = sha256_load(blk + 56);
+    embed_u32 m15 = sha256_load(blk + 60);
 
     embed_u32 v0 = h[0];
     embed_u32 v1 = h[1];
