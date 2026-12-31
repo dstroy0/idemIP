@@ -131,10 +131,10 @@ class Units(unittest.TestCase):
 
     PATHS = {"tcp_in": "src/tcp/tcp_in.c", "tcp_out": "src/tcp/tcp_out.c", "lms": "src/crypto/pqc/lms.c", "sha256": "src/sha256.c"}
 
-    def written(self, listings, sources=None, with_ghidra=False):
+    def written(self, listings, sources=None, with_ghidra=False, named=True):
         """(what is wrong, the text of each file) of the unit tcp_in."""
         with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()):
-            wrong = units.write(out, ["tcp_in"], self.PATHS, listings, sources or {}, with_ghidra)
+            wrong = units.write(out, ["tcp_in"], self.PATHS, listings, sources or {}, with_ghidra, named)
             folder, texts = os.path.join(out, "units", "tcp_in"), {}
             for name in os.listdir(folder):
                 if os.path.isfile(os.path.join(folder, name)):
@@ -178,6 +178,12 @@ class Units(unittest.TestCase):
 
     def test_a_unit_with_no_machine_code_is_wrong(self):
         self.assertEqual(self.written({"gcc": {"tcp_in": {}}, "clang": {}})[0], ["tcp_in: no build has machine code of it"])
+
+    def test_a_unit_that_no_build_compiles_is_wrong_for_a_person_who_names_it_alone(self):
+        nothing = {"clang": {"tcp_in": {}}}
+        self.assertEqual(self.written(nothing, None, False, False)[0], [])
+        compiled = {"clang": {"src/tcp/tcp_in.c": (__file__, ["clang", "-o", "x"], ROOT)}}
+        self.assertEqual(self.written(nothing, compiled, False, False)[0], ["tcp_in: no build has machine code of it"])
 
     def test_a_compiler_that_gives_no_gimple_is_wrong(self):
         sources = {"gcc": {"src/tcp/tcp_in.c": (__file__, [sys.executable, "-c", "pass", "-o", "x"], ROOT)}}

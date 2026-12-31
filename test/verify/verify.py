@@ -567,7 +567,7 @@ def group_checked(mine, parts, seeds, out, objdump, paths):
     return problems, images, texts, front
 
 
-def units_checked(builds, images, out, objdump, picked, every, with_ghidra):
+def units_checked(builds, images, out, objdump, picked, every, with_ghidra, named):
     """The files of each unit, from the objects of each build and from the image of each LTO build."""
     listings, sources, owners = {}, {}, collections.defaultdict(dict)
     names = {every[one] for one in picked}
@@ -581,7 +581,7 @@ def units_checked(builds, images, out, objdump, picked, every, with_ghidra):
             owners[group_of(build)] = owners[group_of(build)] or units.owners_of(found, every)
         elif build in images:
             listings[name_of(build)] = units.of_image(listing(objdump, images[build]), owners[group_of(build)], plain_name)
-    return units.write(out, picked, every, {name_of(one): listings[name_of(one)] for one in builds if name_of(one) in listings}, sources, with_ghidra)
+    return units.write(out, picked, every, {name_of(one): listings[name_of(one)] for one in builds if name_of(one) in listings}, sources, with_ghidra, named)
 
 
 def main():
@@ -625,7 +625,7 @@ def main():
         for build, functions in found.items():
             print("          %-15s %7d instructions" % (build, sum(len(rows) for rows in functions.values())))
     if "units" in parts:
-        problems += units_checked(builds, images, out, objdump, picked, every, named and not args.no_ghidra)
+        problems += units_checked(builds, images, out, objdump, picked, every, named and not args.no_ghidra, named)
     with open(os.path.join(out, "problems.txt"), "w", encoding="utf-8") as handle:
         handle.write("".join(one + "\n" for one in problems))
     for one in problems[:60]:

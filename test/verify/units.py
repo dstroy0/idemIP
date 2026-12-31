@@ -163,12 +163,14 @@ def write_table(folder, builds, rows, ghidra):
     return names, differ
 
 
-def write(out, picked, units, listings, sources, with_ghidra):
+def write(out, picked, units, listings, sources, with_ghidra, named=True):
     """Each file of each unit, and what is wrong.
 
     @p listings has each build to {unit: {function: instructions}}. @p sources has each build with no LTO to
-    {path: (object, command, directory)}.
+    {path: (object, command, directory)}. A unit that a build compiles has code, and so does each unit that a person @p named.
+    The configuration of a run can leave another unit out, and the last line then has its name.
     """
+    left_out = []
     home = os.path.join(out, "units")
     shutil.rmtree(home, ignore_errors=True)
     problems, ghidra, waits = [], collections.defaultdict(lambda: collections.defaultdict(dict)), []
@@ -181,7 +183,8 @@ def write(out, picked, units, listings, sources, with_ghidra):
             folder = os.path.join(home, unit)
             os.makedirs(folder)
             if not any(listings[build].get(unit) for build in listings):
-                problems.append("%s: no build has machine code of it" % unit)
+                there = named or any(units[unit] in rows for rows in sources.values())
+                (problems if there else left_out).append("%s: no build has machine code of it" % unit)
             for build in listings:
                 write_listing(folder, build, listings[build].get(unit, {}))
                 place, words, where = sources.get(build, {}).get(units[unit], (None, None, None))
@@ -203,6 +206,8 @@ def write(out, picked, units, listings, sources, with_ghidra):
         functions, differ = functions + len(names), differ + len(others)
     print("units     %d units in %d builds, %d functions, %d with another count of instructions in another build%s" % (
         len(picked), len(listings), functions, differ, ", and Ghidra read %d objects" % sum(map(len, ghidra.values())) if program else ""))
+    if left_out:
+        print("          no build of this run compiles %s" % ", ".join(one.partition(":")[0] for one in left_out))
     return problems
 
 
