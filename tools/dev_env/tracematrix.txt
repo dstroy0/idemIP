@@ -4833,9 +4833,9 @@ src/nd/slaac.c:slaac_two_hour_rule f9225d86025d 1330709128d9
 src/netif/dslite_if.c:dslite_bound 80b1e4efcfa3 d236177dacf1
 src/netif/dslite_if.c:dslite_native ff73cb5c0527 25602b6af187
 src/netif/dslite_if.c:dslite_row b84bec64d08e d236177dacf1
-src/netif/dslite_if.c:dslite_text 93012443fe4d db529eca363a
+src/netif/dslite_if.c:dslite_text 901fcf20669b db529eca363a
 src/netif/dslite_if.c:idemip_dslite_if_bind eb53422ae0e5 50b04285b8b2
-src/netif/dslite_if.c:idemip_dslite_if_learn f1cd6ca24b18 db529eca363a
+src/netif/dslite_if.c:idemip_dslite_if_learn 86306bd252b9 db529eca363a
 src/netif/dslite_if.c:idemip_dslite_if_up 913deb884e9a 25602b6af187
 src/netif/ip4_config.c:conf_advertised 3788f4639bd1 4088e4d3f13c
 src/netif/ip4_config.c:conf_arp 7c36438a8673 60015c7fce27

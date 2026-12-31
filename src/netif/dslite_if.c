@@ -23,6 +23,8 @@ EMBED_BEGIN_DECLS
 #define DSLITE_READY 0x44534C54u
 // RFC 1035 sec 3.1 has 255 octets for a name. Its text has one less for the root, and the end of the text.
 #define DSLITE_NAME_MAX 255u
+// The octets of a text that a search reads by whole words.
+#define DSLITE_NAME_ROOM (DSLITE_NAME_MAX + EMBED_SIZEOF(embed_word))
 
 typedef struct
 {
@@ -161,21 +163,24 @@ void idemip_dslite_if_down(embed_u8 *work)
 }
 
 // The text of a name: each label, and a separator between two of them. False for a name with an octet in a label that
-// the text cannot tell from a separator or from its end.
+// the text cannot tell from a separator or from its end. memor.chr reads whole words, and the name can end where its
+// buffer does. So each label goes to @p out first, which has DSLITE_NAME_ROOM octets, and the search is there.
 static embed_bool dslite_text(const embed_u8 *name, embed_u8 len, char *out)
 {
     embed_word at = 0u;
     while (at + 1u < len)
     {
         const embed_word label = name[at];
-        const embed_u8 *const octets = name + at + 1u;
-        if (label == 0u || at + 1u + label >= len ||
-            EMBED_CALL(memor.chr, MemoriaCfg, .src = octets, .val = (embed_u8)'.', .bytes = label) != EMBED_NULL ||
-            EMBED_CALL(memor.chr, MemoriaCfg, .src = octets, .val = 0u, .bytes = label) != EMBED_NULL)
+        if (label == 0u || at + 1u + label >= len)
         {
             return EMBED_FALSE;
         }
-        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + at, .src = octets, .bytes = label);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = out + at, .src = name + at + 1u, .bytes = label);
+        if (EMBED_CALL(memor.chr, MemoriaCfg, .src = out + at, .val = (embed_u8)'.', .bytes = label) != EMBED_NULL ||
+            EMBED_CALL(memor.chr, MemoriaCfg, .src = out + at, .val = 0u, .bytes = label) != EMBED_NULL)
+        {
+            return EMBED_FALSE;
+        }
         at += label;
         at++;
         out[at - 1u] = '.';
@@ -197,8 +202,8 @@ void idemip_dslite_if_learn(embed_u8 *work)
     }
     DsliteIfIo *const io = DSLITE_IO(work);
     DsliteIfCtx *const ctx = DSLITE_CTX(work);
-    char text[DSLITE_NAME_MAX];
-    mmgr_buf_zero(text, DSLITE_NAME_MAX);
+    char text[DSLITE_NAME_ROOM];
+    mmgr_buf_zero(text, DSLITE_NAME_ROOM);
     const embed_bool named = (embed_bool)(io->learn_args.name != EMBED_NULL);
     const embed_bool good = (embed_bool)(named && dslite_text(io->learn_args.name, io->learn_args.len, text));
     io->status = (named && !good) ? IDEMIP_ERR : IDEMIP_OK;
