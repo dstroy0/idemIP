@@ -212,8 +212,7 @@ static embed_u8 dns_fold(embed_u8 c)
  */
 static embed_bool dns_deref(const embed_u8 *msg, embed_word len, embed_word *off, embed_word *hops)
 {
-    // The exit arm is not measured, for the reason written at the return below it.
-    while (*off < len) // GCOVR_EXCL_BR_LINE
+    while (*off < len)
     {
         embed_u8 n = msg[*off];
         if ((n & IDEMIP_DNS_LABEL_PTR) != IDEMIP_DNS_LABEL_PTR)
@@ -243,9 +242,9 @@ static embed_bool dns_deref(const embed_u8 *msg, embed_word len, embed_word *off
         *off = next;
         (*hops)++;
     }
-    // The loop leaves only through a return above: an offset at or past the end is refused by the
-    // caller before the walk is entered, for the reason written there. Not measured.
-    return EMBED_FALSE; // GCOVR_EXCL_LINE
+    // The message ends where a label must start. The question of a reply is compared ahead of the walk that finds its
+    // end, so a reply that is cut in that name comes here.
+    return EMBED_FALSE;
 }
 
 /**

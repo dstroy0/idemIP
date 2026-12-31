@@ -184,19 +184,19 @@ int main(void)
   run_test(test_a_group_ends_at_its_time_and_not_at_the_next_tick, "test_a_group_ends_at_its_time_and_not_at_the_next_tick", 1900);
   run_test(test_a_query_goes_out_at_the_time_of_its_tick, "test_a_query_goes_out_at_the_time_of_its_tick", 1921);
   run_test(test_the_wait_of_a_tick_has_the_next_query, "test_the_wait_of_a_tick_has_the_next_query", 1938);
-  run_test(test_a_group_goes_from_the_sources_that_a_host_named, "test_a_group_goes_from_the_sources_that_a_host_named", 1971);
-  run_test(test_no_source_route_leads_to_a_group, "test_no_source_route_leads_to_a_group", 1995);
-  run_test(test_a_multicast_router_is_a_member_of_its_own_group, "test_a_multicast_router_is_a_member_of_its_own_group", 2067);
-  run_test(test_a_query_of_another_router, "test_a_query_of_another_router", 2106);
-  run_test(test_a_report_from_no_host_of_the_link, "test_a_report_from_no_host_of_the_link", 2161);
-  run_test(test_a_group_that_does_not_go_on, "test_a_group_that_does_not_go_on", 2202);
-  run_test(test_a_group_with_no_place_in_the_send_path, "test_a_group_with_no_place_in_the_send_path", 2288);
-  run_test(test_a_router_that_is_a_member_has_the_group_too, "test_a_router_that_is_a_member_has_the_group_too", 2334);
-  run_test(test_each_form_of_a_query, "test_each_form_of_a_query", 2394);
-  run_test(test_a_query_of_one_source_lowers_its_timer, "test_a_query_of_one_source_lowers_its_timer", 2466);
-  run_test(test_a_query_that_finds_no_place_waits, "test_a_query_that_finds_no_place_waits", 2498);
-  run_test(test_a_group_of_ipv6_goes_to_the_links_that_asked, "test_a_group_of_ipv6_goes_to_the_links_that_asked", 2538);
-  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 2577);
+  run_test(test_a_group_goes_from_the_sources_that_a_host_named, "test_a_group_goes_from_the_sources_that_a_host_named", 1973);
+  run_test(test_no_source_route_leads_to_a_group, "test_no_source_route_leads_to_a_group", 1997);
+  run_test(test_a_multicast_router_is_a_member_of_its_own_group, "test_a_multicast_router_is_a_member_of_its_own_group", 2069);
+  run_test(test_a_query_of_another_router, "test_a_query_of_another_router", 2108);
+  run_test(test_a_report_from_no_host_of_the_link, "test_a_report_from_no_host_of_the_link", 2163);
+  run_test(test_a_group_that_does_not_go_on, "test_a_group_that_does_not_go_on", 2204);
+  run_test(test_a_group_with_no_place_in_the_send_path, "test_a_group_with_no_place_in_the_send_path", 2290);
+  run_test(test_a_router_that_is_a_member_has_the_group_too, "test_a_router_that_is_a_member_has_the_group_too", 2336);
+  run_test(test_each_form_of_a_query, "test_each_form_of_a_query", 2415);
+  run_test(test_a_query_of_one_source_lowers_its_timer, "test_a_query_of_one_source_lowers_its_timer", 2478);
+  run_test(test_a_query_that_finds_no_place_waits, "test_a_query_that_finds_no_place_waits", 2510);
+  run_test(test_a_group_of_ipv6_goes_to_the_links_that_asked, "test_a_group_of_ipv6_goes_to_the_links_that_asked", 2550);
+  run_test(test_the_entry_with_no_borrow_does_nothing, "test_the_entry_with_no_borrow_does_nothing", 2589);
 
   return UNITY_END();
 }

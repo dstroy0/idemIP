@@ -775,6 +775,23 @@ void test_the_probe_of_a_neighbor_has_an_answer(void)
     }
 }
 
+// A datagram of IPv4 in a packet that is in the tunnel already goes no further. The answer is the one for a Next Header
+// that the node does not know.
+void test_a_tunnel_in_the_tunnel_is_an_unknown_header(void)
+{
+#if IDEMIP_ENABLE_ICMP_ERRORS
+    site_up(EMBED_FALSE, EMBED_FALSE);
+    (void)packet_of(g_world, g_site, 40u, 0u);
+    idemip_ip6_set_next_hdr(g_packet, 4u);
+    arrives(RELAY);
+    const embed_u8 *const answer = inner_of(enclosed(0u), RELAY) + IDEMIP_IPV6_HDR_LEN;
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_PARAMETER_PROBLEM, answer[0]);
+    TEST_ASSERT_EQUAL_UINT8((embed_u8)IDEMIP_ICMP6_PP_UNREC_NEXT_HDR, answer[1]);
+#else
+    TEST_IGNORE_MESSAGE("the build has no ICMP errors");
+#endif
+}
+
 // RFC 7084 sec 4.2 WPD-5 has the rest of the delegated prefix as the null destination, and RFC 5969 sec 7.1.1 has the
 // same "black hole route". The packet does not go back into the tunnel.
 void test_the_rest_of_the_site_has_no_route(void)

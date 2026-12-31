@@ -28,6 +28,7 @@
 
 #include "src/dhcp/dhcp6.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/netif/dslite_if.h"
 
 #if IDEMIP_ENABLE_IPV6 && IDEMIP_ENABLE_UDP && IDEMIP_ENABLE_IP_OUTPUT && IDEMIP_ENABLE_NDP && IDEMIP_ENABLE_IP6_CONFIG
 
@@ -52,6 +53,8 @@ EMBED_BEGIN_DECLS
  * @var Ip6ConfigBindArgs::subnets  the delegated prefixes of the node (ip6_subnets.h), or null. It gets those of each
  *                                  Reply. A @c cfg with no length for the hint then asks for one that has room
  *                                  for each interface (RFC 7084 sec 4.2 WPD-2), and without them for one of 64 bits
+ * @var Ip6ConfigBindArgs::dslite the DS-Lite tunnel whose @c link this interface is, or null. A Reply with the name of
+ * an AFTR brings it up. The configuration of the client has @c dslite set
  * @var Ip6ConfigBindArgs::always the client runs with no word of a router. RFC 9762 sec 7.3 has a node that asks for
  *                                prefixes by its configuration do that with no P flag too
  */
@@ -65,6 +68,9 @@ typedef struct
 #endif
 #if IDEMIP_RUNS_IP6_SUBNETS
     embed_u8 *subnets;
+#endif
+#if IDEMIP_RUNS_DSLITE_IF
+    embed_u8 *dslite;
 #endif
     embed_bool always;
 } Ip6ConfigBindArgs;

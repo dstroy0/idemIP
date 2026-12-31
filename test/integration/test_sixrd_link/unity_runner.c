@@ -23,6 +23,7 @@ extern void test_a_packet_that_is_not_for_this_site_or_lies_goes_no_further(void
 extern void test_the_provider_can_ask_the_router_of_the_site(void);
 extern void test_the_answer_to_a_probe_comes_from_the_address_of_the_probe(void);
 extern void test_the_probe_of_a_neighbor_has_an_answer(void);
+extern void test_a_tunnel_in_the_tunnel_is_an_unknown_header(void);
 extern void test_the_rest_of_the_site_has_no_route(void);
 extern void test_a_mark_of_congestion_comes_through_the_tunnel(void);
 extern void test_the_fragments_of_a_datagram_are_one_packet(void);
@@ -113,20 +114,21 @@ int main(void)
   run_test(test_the_provider_can_ask_the_router_of_the_site, "test_the_provider_can_ask_the_router_of_the_site", 657);
   run_test(test_the_answer_to_a_probe_comes_from_the_address_of_the_probe, "test_the_answer_to_a_probe_comes_from_the_address_of_the_probe", 691);
   run_test(test_the_probe_of_a_neighbor_has_an_answer, "test_the_probe_of_a_neighbor_has_an_answer", 730);
-  run_test(test_the_rest_of_the_site_has_no_route, "test_the_rest_of_the_site_has_no_route", 780);
-  run_test(test_a_mark_of_congestion_comes_through_the_tunnel, "test_a_mark_of_congestion_comes_through_the_tunnel", 822);
-  run_test(test_the_fragments_of_a_datagram_are_one_packet, "test_the_fragments_of_a_datagram_are_one_packet", 880);
-  run_test(test_a_fragment_out_of_the_tunnel_waits_in_the_ring_of_the_link, "test_a_fragment_out_of_the_tunnel_waits_in_the_ring_of_the_link", 899);
-  run_test(test_a_datagram_of_the_tunnel_can_come_by_another_link, "test_a_datagram_of_the_tunnel_can_come_by_another_link", 930);
-  run_test(test_a_datagram_that_is_of_no_tunnel_is_one_of_an_unknown_protocol, "test_a_datagram_that_is_of_no_tunnel_is_one_of_an_unknown_protocol", 951);
-  run_test(test_the_prefix_has_no_more_time_than_the_lease, "test_the_prefix_has_no_more_time_than_the_lease", 987);
-  run_test(test_a_quiet_tunnel_sends_nothing, "test_a_quiet_tunnel_sends_nothing", 1007);
-  run_test(test_the_end_of_the_tunnel_ends_its_prefix, "test_the_end_of_the_tunnel_ends_its_prefix", 1020);
-  run_test(test_a_new_domain_takes_the_place_of_the_old_one, "test_a_new_domain_takes_the_place_of_the_old_one", 1042);
-  run_test(test_the_source_address_has_the_way_out, "test_the_source_address_has_the_way_out", 1098);
-  run_test(test_the_router_sends_each_source_by_its_interface, "test_the_router_sends_each_source_by_its_interface", 1129);
-  run_test(test_a_native_link_with_no_prefix_takes_no_packet_of_the_site, "test_a_native_link_with_no_prefix_takes_no_packet_of_the_site", 1154);
-  run_test(test_native_ipv6_goes_before_the_tunnel, "test_native_ipv6_goes_before_the_tunnel", 1179);
+  run_test(test_a_tunnel_in_the_tunnel_is_an_unknown_header, "test_a_tunnel_in_the_tunnel_is_an_unknown_header", 780);
+  run_test(test_the_rest_of_the_site_has_no_route, "test_the_rest_of_the_site_has_no_route", 797);
+  run_test(test_a_mark_of_congestion_comes_through_the_tunnel, "test_a_mark_of_congestion_comes_through_the_tunnel", 839);
+  run_test(test_the_fragments_of_a_datagram_are_one_packet, "test_the_fragments_of_a_datagram_are_one_packet", 897);
+  run_test(test_a_fragment_out_of_the_tunnel_waits_in_the_ring_of_the_link, "test_a_fragment_out_of_the_tunnel_waits_in_the_ring_of_the_link", 916);
+  run_test(test_a_datagram_of_the_tunnel_can_come_by_another_link, "test_a_datagram_of_the_tunnel_can_come_by_another_link", 947);
+  run_test(test_a_datagram_that_is_of_no_tunnel_is_one_of_an_unknown_protocol, "test_a_datagram_that_is_of_no_tunnel_is_one_of_an_unknown_protocol", 968);
+  run_test(test_the_prefix_has_no_more_time_than_the_lease, "test_the_prefix_has_no_more_time_than_the_lease", 1004);
+  run_test(test_a_quiet_tunnel_sends_nothing, "test_a_quiet_tunnel_sends_nothing", 1024);
+  run_test(test_the_end_of_the_tunnel_ends_its_prefix, "test_the_end_of_the_tunnel_ends_its_prefix", 1037);
+  run_test(test_a_new_domain_takes_the_place_of_the_old_one, "test_a_new_domain_takes_the_place_of_the_old_one", 1059);
+  run_test(test_the_source_address_has_the_way_out, "test_the_source_address_has_the_way_out", 1115);
+  run_test(test_the_router_sends_each_source_by_its_interface, "test_the_router_sends_each_source_by_its_interface", 1146);
+  run_test(test_a_native_link_with_no_prefix_takes_no_packet_of_the_site, "test_a_native_link_with_no_prefix_takes_no_packet_of_the_site", 1171);
+  run_test(test_native_ipv6_goes_before_the_tunnel, "test_native_ipv6_goes_before_the_tunnel", 1196);
 
   return UNITY_END();
 }

@@ -133,6 +133,8 @@ void test_type_code_reads_the_same_at_any_frame_address(void)
 
 // --- build -------------------------------------------------------------------
 
+// RFC 1042: "all hosts must be able to communicate using the standard (non-trailer) method." The header of IP is right
+// behind this one.
 void test_build_writes_exactly_the_header(void)
 {
     fill_bytes(frame, 0xC3, FRAME_CAP);

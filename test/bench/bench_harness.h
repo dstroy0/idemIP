@@ -40,11 +40,6 @@ extern volatile embed_u64 idemip_bench_sink;
 
 #endif
 
-static inline double bench_now(void)
-{
-    return idemip_os_monotonic_seconds();
-}
-
 // ---------------------------------------------------------------------------
 // Cycles
 // ---------------------------------------------------------------------------
@@ -85,65 +80,49 @@ static inline embed_u64 bench_cycles(void)
 #define BENCH_HAS_CYCLES 0
 #endif
 
-/** How many of this counter's ticks a second holds, measured once against the wall clock. */
-static inline double bench_cycles_per_s(void)
+/** A cost is a whole number of these parts of a cycle or of a nanosecond, because one call can cost less than one. */
+#define BENCH_PARTS 10000u
+
+/** The parts of one call, from the whole @p total of @p calls. */
+static inline embed_u64 bench_each(embed_u64 total, embed_u64 calls)
 {
-    static double rate = 0.0;
-    if (rate > 0.0)
-    {
-        return rate;
-    }
-    const double t0 = bench_now();
-    const embed_u64 c0 = bench_cycles();
-    double t1 = t0;
-    while ((t1 - t0) < 0.05) // long enough that the clock's own resolution does not decide this
-    {
-        t1 = bench_now();
-    }
-    const embed_u64 c1 = bench_cycles();
-    rate = (double)(c1 - c0) / (t1 - t0);
-    return rate;
+    return ((total * BENCH_PARTS) + (calls / 2u)) / calls;
 }
+
+/** The parts of a nanosecond that @p cost parts of a cycle take. The rate is measured once against the wall clock. */
+static inline embed_u64 bench_ns(embed_u64 cost)
+{
+    static embed_u64 per_ms = 0u; // the ticks of the counter in one millisecond
+    if (per_ms == 0u)
+    {
+        const embed_u64 t0 = idemip_os_monotonic_ns();
+        const embed_u64 c0 = bench_cycles();
+        embed_u64 t1 = t0;
+        while (t1 - t0 < 50000000u) // long enough that the clock's own resolution does not decide this
+        {
+            t1 = idemip_os_monotonic_ns();
+        }
+        per_ms = ((bench_cycles() - c0) * 1000000u) / (t1 - t0);
+        per_ms += (per_ms == 0u) ? 1u : 0u; // a target with no counter
+    }
+    return ((cost * 1000000u) + (per_ms / 2u)) / per_ms;
+}
+
+/** The two fields of a cost: the whole part, and four digits behind the point. */
+#define BENCH_COST MMGR_U64, TEXT_LIT("."), TEXT_DIGITS(4u)
+#define BENCH_VCOST(cost_) MMGR_VU64((cost_) / BENCH_PARTS), MMGR_VDEC((embed_u32)((cost_) % BENCH_PARTS))
 
 // How many runs to take, and which one to keep. The least of them is the run the scheduler and the
 // rest of the host disturbed least, which is the one that is about the code.
 #define BENCH_REPEATS 7u
 
 /**
- * Time CALL over ITERS iterations, keep the least of BENCH_REPEATS runs, and leave the seconds per
- * call in OUT.
+ * Count the cycles of CALL over ITERS iterations, keep the least of BENCH_REPEATS runs, and leave the parts of a cycle
+ * per call in OUT. A cost below one cycle per call is a real answer: it means the work pipelined with the loop around
+ * it.
  *
- * CALL is written at the call site rather than passed as a pointer, so it inlines exactly as it does
- * in the library. Nothing between the two clock reads belongs to the bench.
- */
-#define BENCH_TIME(OUT, ITERS, CALL)                                                                                   \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        double bench_best_ = 1e30;                                                                                     \
-        for (unsigned bench_r_ = 0; bench_r_ < BENCH_REPEATS; bench_r_++)                                              \
-        {                                                                                                              \
-            BENCH_CLOBBER();                                                                                           \
-            const double bench_t0_ = bench_now();                                                                      \
-            for (unsigned long bench_i_ = 0; bench_i_ < (ITERS); bench_i_++)                                           \
-            {                                                                                                          \
-                BENCH_CLOBBER();                                                                                       \
-                CALL;                                                                                                  \
-            }                                                                                                          \
-            const double bench_dt_ = bench_now() - bench_t0_;                                                          \
-            if (bench_dt_ < bench_best_)                                                                               \
-            {                                                                                                          \
-                bench_best_ = bench_dt_;                                                                               \
-            }                                                                                                          \
-        }                                                                                                              \
-        (OUT) = bench_best_ / (double)(ITERS);                                                                         \
-    } while (0)
-
-/**
- * The same, counted in cycles. Use this for anything that costs single-figure nanoseconds, where the
- * wall clock's own tick is the whole reading.
- *
- * Leaves cycles per call in OUT, as a double, because a cost below one cycle per call is a real
- * answer: it means the work pipelined with the loop around it.
+ * CALL is written at the call site rather than passed as a pointer, so it inlines exactly as it does in the library.
+ * Nothing between the two reads belongs to the bench.
  */
 #define BENCH_TIME_CYCLES(OUT, ITERS, CALL)                                                                            \
     do                                                                                                                 \
@@ -164,7 +143,7 @@ static inline double bench_cycles_per_s(void)
                 bench_best_ = bench_dc_;                                                                               \
             }                                                                                                          \
         }                                                                                                              \
-        (OUT) = (double)bench_best_ / (double)(ITERS);                                                                 \
+        (OUT) = bench_each(bench_best_, (ITERS));                                                                      \
     } while (0)
 
 #endif // IDEMIP_BENCH_HARNESS_H

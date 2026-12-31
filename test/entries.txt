@@ -14,6 +14,7 @@ Dispatch bind clear if_bind
 Dma bind clear
 Dns clear
 Dnssl clear
+DsliteIf bind clear
 Ethip6 clear
 Flow6 clear seed
 Forward bind clear if_bind
@@ -70,6 +71,7 @@ Vlan clear
 
 [the application calls it]
 Dnssl get
+DsliteIf down
 IcmpProbe request
 Ip4Config advertise assign cease inform release remove request
 Ip6Config release request

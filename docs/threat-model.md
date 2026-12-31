@@ -56,6 +56,8 @@ process is not in this model.
 | A segment of one label in a connection of another                          | The peer     | The label is a part of the name of the connection                                                                       | `test_a_segment_with_another_label_gets_a_reset`                                                                                         |
 | A datagram of protocol 41 puts a packet with a forged source into the site | Off the path | The IPv4 source must be the relay, or the router that the IPv6 source names (RFC 5969 sec 9.2)                          | `test_a_packet_that_is_not_for_this_site_or_lies_goes_no_further`                                                                        |
 | A packet of the tunnel goes back out to a third host                       | Off the path | The destination must be in the prefix of the site, and the rest of that prefix has no route                             | `test_a_packet_that_is_not_for_this_site_or_lies_goes_no_further`, `test_the_rest_of_the_site_has_no_route`                              |
+| A packet of Next Header 4 puts a datagram with a forged source into the site | Off the path | The IPv6 source must be the AFTR of the tunnel, and each other packet counts in `DsliteIfIo::refused` | `test_a_datagram_from_the_aftr_goes_to_the_host`, `test_a_packet_is_one_of_the_aftr` |
+| A datagram of the AFTR goes back into its tunnel and goes round | On the path | A datagram that came out of a tunnel has no way back into it | `test_nothing_goes_back_into_the_tunnel` |
 
 ### The machine under the program
 

@@ -187,8 +187,14 @@ static inline embed_u8 *tx_buffer(embed_u8 port, embed_u32 claim)
 {
     return tx_base(port) + ((embed_word)(claim & (IDEMIP_TX_DESCRIPTORS - 1u)) * IDEMIP_DMA_BUF_STRIDE);
 }
+static embed_bool g_no_room; // each ring is full
+
 static inline embed_u8 *claim_on(embed_u8 port, embed_word len)
 {
+    if (g_no_room)
+    {
+        return EMBED_NULL;
+    }
     embed_u8 *const buffer = tx_buffer(port, g_claims[port]);
     g_claims[port] += (len <= IDEMIP_DMA_BUF_STRIDE) ? 1u : 0u;
     return (len <= IDEMIP_DMA_BUF_STRIDE) ? buffer : EMBED_NULL;
@@ -388,7 +394,7 @@ static inline void node_up(embed_u8 at)
                                        .vlan = n->link.vlan,
                                        .ip6_addr = n->ip6_addr,
                                        .icmp6_in = n->icmp6_in,
-                                       .mld6 = n->mld,
+                                       .group.mld6 = n->mld,
                                        .raw_pcb = n->raw,
                                        .output = n->output,
                                        .forward = n->forward};
@@ -556,6 +562,7 @@ static inline void nodes_up(void)
 // Each case starts here.
 static inline void edge_reset(void)
 {
+    g_no_room = EMBED_FALSE;
     g_now = START;
     g_ticked = START - 1u;
     g_random = 0x1234567u;

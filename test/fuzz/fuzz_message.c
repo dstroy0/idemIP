@@ -255,6 +255,7 @@ static void fuzz_dhcp6(FuzzInput *in, embed_u32 how)
                                 .stateless = (embed_bool)((how >> 1) & 1u),
                                 .rapid_commit = (embed_bool)((how >> 2) & 1u),
                                 .prefix_delegation = (embed_bool)((how >> 3) & 1u),
+                                .dslite = (embed_bool)(IDEMIP_RUNS_DSLITE && ((how >> 5) & 1u) != 0u),
                                 .reconfigure = (embed_bool)((how >> 4) & 1u)};
     fuzz_borrow(&dhcp6_mem, IDEMIP_DHCP6_BORROW, idemip_owner_dhcp6);
     Dhcp6Io *const io = IDEMIP_DHCP6_IO(dhcp6_mem);

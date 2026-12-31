@@ -80,7 +80,7 @@ SixrdVerdict idemip_sixrd_accepts(const SixrdDomain *domain, embed_u32 site, emb
 embed_bool idemip_sixrd_option(const embed_u8 *content, embed_u8 len, SixrdDomain *out);
 
 /** @brief The one symbol this module exports. It is constant, so it costs no RAM. */
-EMBED_TABLE_STORAGE SixrdNs sixrd EMBED_UNUSED = {
+EMBED_TABLE_STORAGE SixrdNs sixrd_map EMBED_UNUSED = {
     .valid = idemip_sixrd_valid,
     .delegated = idemip_sixrd_delegated,
     .endpoint = idemip_sixrd_endpoint,

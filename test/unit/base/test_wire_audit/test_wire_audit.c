@@ -15,7 +15,7 @@ static embed_word g_len;
 static void put(const embed_u8 *octets, embed_word len)
 {
     EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_frame + g_len, .src = octets, .bytes = len);
-    g_len = (embed_word)(g_len + len);
+    g_len += len;
 }
 
 static void put16(embed_word at, embed_word value)
@@ -149,6 +149,28 @@ void test_the_audit_reads_the_packet_in_a_tunnel(void)
     caught(WIRE_IP6_ROUTING);
     g_frame[34 + 6] = 60u; // a Destination Options header in its place
     clean(WIRE_IP6_ROUTING);
+}
+
+// A datagram in a packet of IPv6 has the same rules. One in a fragment has no whole header, so no rule reads it.
+void test_the_audit_reads_the_datagram_in_a_packet_of_ipv6(void)
+{
+    static const embed_u8 retired[8] = {15u};
+    embed_u8 inner[28];
+    start4(1u, retired, 0u, 0u);
+    put(retired, 8u);
+    end4();
+    caught(WIRE_ICMP4_RETIRED);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = inner, .src = g_frame + 14, .bytes = EMBED_SIZEOF(inner));
+    mmgr_buf_zero(g_frame, EMBED_SIZEOF(g_frame));
+    put16(12u, 0x86DDu);
+    g_frame[14] = 0x60u;
+    put16(18u, EMBED_SIZEOF(inner));
+    g_frame[20] = 4u;
+    g_len = 54u;
+    put(inner, EMBED_SIZEOF(inner));
+    caught(WIRE_ICMP4_RETIRED);
+    g_frame[54u + 20u] = 8u;
+    clean(WIRE_ICMP4_RETIRED);
 }
 
 void test_the_audit_catches_a_retired_icmp_message(void)

@@ -716,7 +716,7 @@ typedef struct
  *                               first one at @ref TcpPcbCtl::rack_first_seq.
  * @var TcpPcbCtl::rack_seg_ts   Segment.xmit_ts of each slot, "The time of the last transmission of a
  *                               data segment, including retransmissions", in milliseconds
- * @var TcpPcbCtl::rack_seg_ticks the same time in the ticks of @ref TcpOutIo::now_ticks
+ * @var TcpPcbCtl::rack_seg_ticks the same time in the ticks of @ref TcpOutRackArgs::now_ticks
  * @var TcpPcbCtl::rack_first_seq the first octet of the first segment of the list
  * @var TcpPcbCtl::rack_xmit_ts  sec 5.3 RACK.xmit_ts, "The latest transmission timestamp of
  *                               RACK.segment", in milliseconds

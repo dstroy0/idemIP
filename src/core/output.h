@@ -47,6 +47,7 @@
 #include "src/ip/ip_path_defines.h"
 #include "src/ip/ipv4.h"
 #include "src/ip/ipv6_defines.h"
+#include "src/netif/dslite_if.h"
 #include "src/netif/sixrd_if.h"
 
 #if (IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6) && IDEMIP_ENABLE_IP_OUTPUT
@@ -107,6 +108,9 @@ typedef struct
     embed_u8 *dma; ///< the IDEMIP_DMA_BORROW bytes of its rings, or null for an interface with none
 #if IDEMIP_ENABLE_IPV6
     embed_u8 *nd6; ///< its Neighbor Discovery state, or null for an interface with no IPv6
+#endif
+#if IDEMIP_RUNS_DSLITE_IF
+    embed_u8 *dslite; ///< the DS-Lite tunnel (dslite_if.h) that this row is, or null. Its datagrams get an IPv6 header
 #endif
     embed_u16 vid; ///< the VLAN ID of each frame, unread where @c tagged is false
     embed_bool tagged;
@@ -446,6 +450,9 @@ typedef struct
 #endif
     embed_u16 mtu;
     embed_u8 netif;
+#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
+    embed_u8 label_len;
+#endif
 } OutputPath;
 
 /**
@@ -460,7 +467,7 @@ typedef struct
  * path MTU of RFC 1191 or RFC 8201 where the path has a lower one
  * @var OutputPath::netif    the interface, or IDEMIP_OUTPUT_NETIF_ANY for a datagram to this host
  * @var OutputIo::found_mtu the operand of mtu4 and mtu6: the longest packet that arrived, in octets with its IP header
- * @var OutputIo::label_len the octets that the label of path4 adds to each header, which come off @c mtu
+ * @var OutputPath::label_len the octets that the label of path4 adds to each header, which come off @c mtu
  * @var OutputIo::frames   frames that the call gave to a ring
  * @var OutputPath::src6      the source address of an IPv6 path
  * @var OutputPath::next_hop6 the address that Neighbor Discovery resolves: the destination itself, or a router
@@ -497,9 +504,6 @@ typedef struct
     IdemIpStatus status;
     embed_u32 until_ms;
     IdemIpOutputError error;
-#if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-    embed_u8 label_len;
-#endif
 #if IDEMIP_ENABLE_FORWARD
     OutputBack back;
 #endif
@@ -577,6 +581,8 @@ typedef struct
  * @var OutputNs::wait    the milliseconds from @ref OutputIo::now_ms to the next work of tick, into
  *                        @ref OutputIo::until_ms: 0 for work that is due, and IDEMIP_TIMEOUT_FOREVER for none. The
  *                        timers of a resolution are those of its table
+ * @var OutputNs::mtu_dslite the longest datagram that goes into a DS-Lite tunnel in one packet, in the @c mtu of the
+ *                    path. The tunnel is the one at @ref OutputIfArgs::index. ERR while there is no way to its AFTR
  * @var OutputNs::tick    go on with one datagram that waits. OK where a frame went out or a row ended, and the caller
  *                        calls again. BUSY where no row can go on now
  */
@@ -604,6 +610,9 @@ typedef struct
     void (*const undelivered)(embed_u8 *work);
 #endif
     void (*const rank)(embed_u8 *work);
+#if IDEMIP_RUNS_DSLITE_IF
+    void (*const mtu_dslite)(embed_u8 *work);
+#endif
     void (*const tick)(embed_u8 *work);
     void (*const wait)(embed_u8 *work);
 } OutputNs;
@@ -628,6 +637,9 @@ void idemip_output_solicit6(embed_u8 *work);
 #if IDEMIP_ENABLE_FORWARD
 void idemip_output_forward(embed_u8 *work);
 void idemip_output_undelivered(embed_u8 *work);
+#endif
+#if IDEMIP_RUNS_DSLITE_IF
+void idemip_output_mtu_dslite(embed_u8 *work);
 #endif
 void idemip_output_rank(embed_u8 *work);
 void idemip_output_tick(embed_u8 *work);
@@ -654,6 +666,9 @@ EMBED_TABLE_STORAGE OutputNs Output EMBED_UNUSED = {.clear = idemip_output_clear
 #if IDEMIP_ENABLE_FORWARD
                                                     .forward = idemip_output_forward,
                                                     .undelivered = idemip_output_undelivered,
+#endif
+#if IDEMIP_RUNS_DSLITE_IF
+                                                    .mtu_dslite = idemip_output_mtu_dslite,
 #endif
                                                     .rank = idemip_output_rank,
                                                     .tick = idemip_output_tick,

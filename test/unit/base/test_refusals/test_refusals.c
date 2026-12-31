@@ -48,6 +48,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // Each borrow goes back with the pool of the case.
 }
 
 static unsigned says(unsigned wrong, const char *name, const char *what)
@@ -67,6 +68,24 @@ void test_each_entry_takes_a_null_borrow(void)
     }
 }
 
+// What an entry does wrong with a borrow that has @p fill in each octet, or null.
+static const char *fault_of(const Refusal *row, embed_u8 fill)
+{
+    EMBED_CALL(memor.set, MemoriaCfg, .dst = g_work, .val = fill, .bytes = (embed_word)(g_most + BEHIND));
+    row->entry(g_work);
+    if (row->status_of(g_work) != IDEMIP_ERR)
+    {
+        return ": it does not report ERR";
+    }
+    const embed_u32 end = row->block + row->bytes;
+    embed_u32 at = 0u;
+    while (at < row->borrow + BEHIND && (g_work[at] == fill || (at >= row->block && at < end)))
+    {
+        at++;
+    }
+    return (at < row->borrow + BEHIND) ? ": it writes outside its operand block" : EMBED_NULL;
+}
+
 void test_each_entry_refuses_a_borrow_with_no_clear(void)
 {
     static const embed_u8 fills[] = {0x00u, 0xFFu, 0xA5u};
@@ -78,27 +97,12 @@ void test_each_entry_refuses_a_borrow_with_no_clear(void)
         {
             continue;
         }
+        const char *fault = EMBED_NULL;
         for (embed_word k = 0u; k < EMBED_SIZEOF(fills); k++)
         {
-            EMBED_CALL(memor.set, MemoriaCfg, .dst = g_work, .val = fills[k], .bytes = (embed_word)(g_most + BEHIND));
-            row->entry(g_work);
-            if (row->status_of(g_work) != IDEMIP_ERR)
-            {
-                wrong = says(wrong, row->name, ": it does not report ERR");
-                break;
-            }
-            const embed_u32 end = row->block + row->bytes;
-            embed_u32 at = 0u;
-            while (at < row->borrow + BEHIND && (g_work[at] == fills[k] || (at >= row->block && at < end)))
-            {
-                at++;
-            }
-            if (at < row->borrow + BEHIND)
-            {
-                wrong = says(wrong, row->name, ": it writes outside its operand block");
-                break;
-            }
+            fault = (fault == EMBED_NULL) ? fault_of(row, fills[k]) : fault;
         }
+        wrong = (fault != EMBED_NULL) ? says(wrong, row->name, fault) : wrong;
     }
     TEST_ASSERT_EQUAL_UINT(0u, wrong);
 }

@@ -176,12 +176,12 @@ static void bind_all(embed_u8 *w)
     io->bind_args.ip4_addr = ip4_addr_mem;
     io->bind_args.ip4_reass = ip4_reass_mem;
     io->bind_args.icmp_in = icmp_in_mem;
-    io->bind_args.igmp = igmp_mem;
+    io->bind_args.group.igmp = igmp_mem;
 #if IDEMIP_ENABLE_IPV6
     io->bind_args.ip6_addr = ip6_addr_mem;
     io->bind_args.ip6_reass = ip6_reass_mem;
     io->bind_args.icmp6_in = icmp6_in_mem;
-    io->bind_args.mld6 = mld6_mem;
+    io->bind_args.group.mld6 = mld6_mem;
 #endif
     io->bind_args.raw_pcb = raw_mem;
 #if IDEMIP_ENABLE_UDP
@@ -7169,7 +7169,7 @@ void test_a_buffer_gives_back_the_pin_of_its_own_descriptor(void)
     TEST_ASSERT_EQUAL_UINT16(1u, di->pinned);
 
     const embed_u16 pcb = establish();
-    TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
+    const TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(tcp_pcb_mem);
     const embed_u32 ack = tp->vars.snd_nxt;
     input(work_a, build_tcp4(g_frame, 5000u, 5001u, 105u, ack, IDEMIP_TCP_ACK, 4u), 0u, 2u);
     Dma.pinned(dma);
@@ -8119,7 +8119,7 @@ void test_a_unicast_destination_with_no_netif_borrow_is_an_address_error(void)
 // all: the datagram is for a group this host has not joined.
 void test_a_multicast_destination_with_no_igmp_borrow_is_not_ours(void)
 {
-    BIND_WITHOUT(work_a, igmp);
+    BIND_WITHOUT(work_a, group.igmp);
     if_untagged(work_a, 0u);
 
     embed_word off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
@@ -8279,7 +8279,7 @@ void test_an_ipv6_unicast_destination_with_no_netif_borrow_is_not_ours(void)
 void test_an_mld_query_with_no_group_table_goes_to_the_caller(void)
 {
     join6();
-    BIND_WITHOUT(work_a, mld6);
+    BIND_WITHOUT(work_a, group.mld6);
     if_untagged(work_a, 0u);
     mld_message((embed_u8)IDEMIP_ICMP6_MLD_QUERY, g_nodes6, g_zero6, 0u, 10000u);
     TEST_ASSERT_FALSE(joined6()->owe.v1);
@@ -8296,7 +8296,7 @@ void test_an_mld_query_with_no_group_table_goes_to_the_caller(void)
 // this node's is a group it never joined.
 void test_an_ipv6_multicast_destination_with_no_mld6_borrow_is_not_ours(void)
 {
-    BIND_WITHOUT(work_a, mld6);
+    BIND_WITHOUT(work_a, group.mld6);
     if_untagged(work_a, 0u);
     // ff02::2, all-routers, which is a group and is not one sec 2.7.1 joins for you.
     static const embed_u8 all_routers[IDEMIP_IP6_ADDR_LEN] = {0xFFu, 0x02u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2u};
@@ -8582,7 +8582,7 @@ void test_an_ipv4_frame_with_an_unbound_unit_is_refused(void)
     ASSERT_UNBOUND(work_a, "icmp_in");
 
     // RFC 2236, addressed to the all-hosts group, which needs no table entry to be this host's.
-    BIND_WITHOUT(work_a, igmp);
+    BIND_WITHOUT(work_a, group.igmp);
     if_untagged(work_a, 0u);
     off = build_eth(g_frame, g_local_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
     off = build_ip4(g_frame, off, IDEMIP_IGMP_IP_PROTO, REMOTE_IP4, IDEMIP_IGMP_ALL_SYSTEMS, IDEMIP_IGMP_MSG_LEN, 0u);

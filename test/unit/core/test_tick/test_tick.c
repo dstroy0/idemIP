@@ -285,7 +285,7 @@ static void wire_units(void)
     di->bind_args.ip4_addr = ip4_addr_mem;
     di->bind_args.ip4_reass = ip4_reass_mem;
     di->bind_args.icmp_in = icmp_in_mem;
-    di->bind_args.igmp = igmp_mem;
+    di->bind_args.group.igmp = igmp_mem;
 #if IDEMIP_ENABLE_TCP
     di->bind_args.tcp.pcb = tcp_pcb_mem;
     di->bind_args.tcp.in = tcp_in_mem;

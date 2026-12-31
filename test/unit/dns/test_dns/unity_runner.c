@@ -134,6 +134,7 @@ extern void test_a_second_ask_for_a_question_already_on_the_wire_is_the_same_que
 extern void test_a_response_is_matched_on_the_family_it_arrived_by(void);
 extern void test_an_alias_with_no_name_and_an_alias_behind_the_address_move_nothing(void);
 extern void test_a_record_behind_an_alias_that_names_nothing_readable_is_refused(void);
+extern void test_a_reply_that_is_cut_in_its_question_matches_nothing(void);
 extern void test_an_echoed_name_that_stops_short_of_the_question_matches_nothing(void);
 extern void test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes(void);
 extern void test_a_question_asked_again_after_its_answer_came_back_is_a_new_question(void);
@@ -348,34 +349,35 @@ int main(void)
   run_test(test_a_response_is_matched_on_the_family_it_arrived_by, "test_a_response_is_matched_on_the_family_it_arrived_by", 3250);
   run_test(test_an_alias_with_no_name_and_an_alias_behind_the_address_move_nothing, "test_an_alias_with_no_name_and_an_alias_behind_the_address_move_nothing", 3286);
   run_test(test_a_record_behind_an_alias_that_names_nothing_readable_is_refused, "test_a_record_behind_an_alias_that_names_nothing_readable_is_refused", 3316);
-  run_test(test_an_echoed_name_that_stops_short_of_the_question_matches_nothing, "test_an_echoed_name_that_stops_short_of_the_question_matches_nothing", 3347);
-  run_test(test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes, "test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes", 3389);
-  run_test(test_a_question_asked_again_after_its_answer_came_back_is_a_new_question, "test_a_question_asked_again_after_its_answer_came_back_is_a_new_question", 3424);
-  run_test(test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any_destination, "test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any_destination", 3447);
-  run_test(test_a_message_ending_inside_its_own_fixed_fields_answers_nothing, "test_a_message_ending_inside_its_own_fixed_fields_answers_nothing", 3470);
-  run_test(test_an_alias_moves_the_name_the_address_is_read_from, "test_an_alias_moves_the_name_the_address_is_read_from", 3505);
-  run_test(test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given, "test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given", 3540);
-  run_test(test_the_entries_refuse_what_no_later_call_supplies, "test_the_entries_refuse_what_no_later_call_supplies", 3593);
-  run_test(test_a_failure_is_in_the_cache_for_a_longer_time_each_time, "test_a_failure_is_in_the_cache_for_a_longer_time_each_time", 3666);
-  run_test(test_a_change_of_the_servers_ends_each_failure, "test_a_change_of_the_servers_ends_each_failure", 3693);
-  run_test(test_a_failure_leaves_an_answer_in_the_cache, "test_a_failure_leaves_an_answer_in_the_cache", 3710);
-  run_test(test_a_failure_takes_the_place_of_an_old_answer, "test_a_failure_takes_the_place_of_an_old_answer", 3721);
-  run_test(test_a_question_that_gave_up_returns_a_soft_error, "test_a_question_that_gave_up_returns_a_soft_error", 3739);
-  run_test(test_the_retransmission_interval_is_inside_the_rfc_window, "test_the_retransmission_interval_is_inside_the_rfc_window", 3777);
-  run_test(test_a_deadline_holds_across_the_millisecond_wrap, "test_a_deadline_holds_across_the_millisecond_wrap", 3799);
-  run_test(test_the_exchange_runs_end_to_end_on_two_borrows_at_once, "test_the_exchange_runs_end_to_end_on_two_borrows_at_once", 3819);
-  run_test(test_input_on_the_same_bytes_repeats, "test_input_on_the_same_bytes_repeats", 3864);
-  run_test(test_cancel_leaves_no_question_for_a_late_response, "test_cancel_leaves_no_question_for_a_late_response", 3892);
+  run_test(test_a_reply_that_is_cut_in_its_question_matches_nothing, "test_a_reply_that_is_cut_in_its_question_matches_nothing", 3344);
+  run_test(test_an_echoed_name_that_stops_short_of_the_question_matches_nothing, "test_an_echoed_name_that_stops_short_of_the_question_matches_nothing", 3362);
+  run_test(test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes, "test_a_spent_entry_answers_nothing_and_is_the_slot_the_next_answer_takes", 3404);
+  run_test(test_a_question_asked_again_after_its_answer_came_back_is_a_new_question, "test_a_question_asked_again_after_its_answer_came_back_is_a_new_question", 3439);
+  run_test(test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any_destination, "test_the_source_port_is_matched_and_a_query_with_no_local_address_takes_any_destination", 3462);
+  run_test(test_a_message_ending_inside_its_own_fixed_fields_answers_nothing, "test_a_message_ending_inside_its_own_fixed_fields_answers_nothing", 3485);
+  run_test(test_an_alias_moves_the_name_the_address_is_read_from, "test_an_alias_moves_the_name_the_address_is_read_from", 3520);
+  run_test(test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given, "test_a_query_reaches_an_ipv6_server_on_the_port_it_was_given", 3555);
+  run_test(test_the_entries_refuse_what_no_later_call_supplies, "test_the_entries_refuse_what_no_later_call_supplies", 3608);
+  run_test(test_a_failure_is_in_the_cache_for_a_longer_time_each_time, "test_a_failure_is_in_the_cache_for_a_longer_time_each_time", 3681);
+  run_test(test_a_change_of_the_servers_ends_each_failure, "test_a_change_of_the_servers_ends_each_failure", 3708);
+  run_test(test_a_failure_leaves_an_answer_in_the_cache, "test_a_failure_leaves_an_answer_in_the_cache", 3725);
+  run_test(test_a_failure_takes_the_place_of_an_old_answer, "test_a_failure_takes_the_place_of_an_old_answer", 3736);
+  run_test(test_a_question_that_gave_up_returns_a_soft_error, "test_a_question_that_gave_up_returns_a_soft_error", 3754);
+  run_test(test_the_retransmission_interval_is_inside_the_rfc_window, "test_the_retransmission_interval_is_inside_the_rfc_window", 3792);
+  run_test(test_a_deadline_holds_across_the_millisecond_wrap, "test_a_deadline_holds_across_the_millisecond_wrap", 3814);
+  run_test(test_the_exchange_runs_end_to_end_on_two_borrows_at_once, "test_the_exchange_runs_end_to_end_on_two_borrows_at_once", 3834);
+  run_test(test_input_on_the_same_bytes_repeats, "test_input_on_the_same_bytes_repeats", 3879);
+  run_test(test_cancel_leaves_no_question_for_a_late_response, "test_cancel_leaves_no_question_for_a_late_response", 3907);
 #if (IDEMIP_ENABLE_DNS_PTR)
-  run_test(test_a_ptr_answer_gives_a_name, "test_a_ptr_answer_gives_a_name", 3939);
-  run_test(test_the_longest_name_of_a_ptr_answer, "test_the_longest_name_of_a_ptr_answer", 3958);
-  run_test(test_a_ptr_answer_with_no_host_name_is_none, "test_a_ptr_answer_with_no_host_name_is_none", 3986);
-  run_test(test_the_first_good_ptr_record_is_the_answer, "test_the_first_good_ptr_record_is_the_answer", 4024);
-  run_test(test_the_ptr_questions_share_their_places, "test_the_ptr_questions_share_their_places", 4046);
+  run_test(test_a_ptr_answer_gives_a_name, "test_a_ptr_answer_gives_a_name", 3954);
+  run_test(test_the_longest_name_of_a_ptr_answer, "test_the_longest_name_of_a_ptr_answer", 3973);
+  run_test(test_a_ptr_answer_with_no_host_name_is_none, "test_a_ptr_answer_with_no_host_name_is_none", 4001);
+  run_test(test_the_first_good_ptr_record_is_the_answer, "test_the_first_good_ptr_record_is_the_answer", 4039);
+  run_test(test_the_ptr_questions_share_their_places, "test_the_ptr_questions_share_their_places", 4061);
 #endif
-  run_test(test_a_result_that_nobody_reads_gives_its_slot_back, "test_a_result_that_nobody_reads_gives_its_slot_back", 4088);
+  run_test(test_a_result_that_nobody_reads_gives_its_slot_back, "test_a_result_that_nobody_reads_gives_its_slot_back", 4103);
 #if (IDEMIP_ENABLE_DNS_PTR)
-  run_test(test_a_ptr_question_that_nobody_reads_gives_its_place_back, "test_a_ptr_question_that_nobody_reads_gives_its_place_back", 4123);
+  run_test(test_a_ptr_question_that_nobody_reads_gives_its_place_back, "test_a_ptr_question_that_nobody_reads_gives_its_place_back", 4138);
 #endif
 
   return UNITY_END();

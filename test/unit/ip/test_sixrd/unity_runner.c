@@ -82,9 +82,9 @@ int main(void)
   run_test(test_the_end_of_the_tunnel_for_a_destination, "test_the_end_of_the_tunnel_for_a_destination", 100);
   run_test(test_the_two_source_addresses_of_a_packet_agree, "test_the_two_source_addresses_of_a_packet_agree", 112);
   run_test(test_a_packet_for_another_site_does_not_go_on, "test_a_packet_for_another_site_does_not_go_on", 126);
-  run_test(test_a_source_address_that_is_never_valid, "test_a_source_address_that_is_never_valid", 140);
-  run_test(test_the_bounds_of_a_domain, "test_the_bounds_of_a_domain", 160);
-  run_test(test_the_option_of_dhcpv4, "test_the_option_of_dhcpv4", 189);
+  run_test(test_a_source_address_that_is_never_valid, "test_a_source_address_that_is_never_valid", 141);
+  run_test(test_the_bounds_of_a_domain, "test_the_bounds_of_a_domain", 161);
+  run_test(test_the_option_of_dhcpv4, "test_the_option_of_dhcpv4", 190);
 
   return UNITY_END();
 }

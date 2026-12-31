@@ -315,6 +315,13 @@ class Fuzz(unittest.TestCase):
             self.assertEqual(kept[0], kept[1])
             self.assertEqual({one[0] for one in kept[0]}, {"t", "u", "i", "l"})
             self.assertGreater(len(set(kept[0].values())), 190)
+            self.assertEqual(mutate.write(os.path.join(work, "few"), 1, 40), 40)
+            self.assertEqual(mutate.write(os.path.join(work, "other"), 1, 40, 1), 40)
+            texts = []
+            for name in ("few", "other"):
+                with open(os.path.join(work, name, "t00000.bin"), "rb") as handle:
+                    texts.append(handle.read())
+            self.assertNotEqual(texts[0], texts[1])
 
     def test_the_cxx_library_that_clang_does_not_find_comes_from_the_other_compiler(self):
         name, path = "libstdc++.so", "/usr/lib/gcc/x/13/libstdc++.so"

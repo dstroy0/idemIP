@@ -156,6 +156,29 @@ void tearDown(void)
     // The borrow goes back with the pool of the case.
 }
 
+// Each record at the one state that has the sources @p x and @p y.
+static void each_record_at(embed_u8 version, embed_bool exclude, unsigned x, unsigned y)
+{
+    for (embed_u8 type = IDEMIP_IGMP_IS_IN; type <= IDEMIP_IGMP_BLOCK; type++)
+    {
+        for (unsigned a = 0u; a < ALL_SETS; a++)
+        {
+            start(version, exclude, x, y);
+            record(version, type, a);
+            const Row want = row_of(exclude, x, y, type, a);
+            const State got = state(version);
+            if (want.exclude || want.on != 0u)
+            {
+                TEST_ASSERT_EQUAL(want.exclude, got.exclude);
+            }
+            TEST_ASSERT_EQUAL_HEX(want.on, got.on);
+            TEST_ASSERT_EQUAL_HEX(want.off, got.off);
+            TEST_ASSERT_EQUAL_HEX(want.ask, got.at_lmqt);
+            TEST_ASSERT_EQUAL(want.ask_group, got.group_at_lmqt);
+        }
+    }
+}
+
 // RFC 9776 sec 6.4.1: "When receiving Current-State Records, a router updates both its group and source timers."
 // RFC 9776 sec 6.6.3.2: "Lower the Source Timer to LMQT."
 // RFC 9776 sec 6.6.3.1: "the Group Timer must be lowered to LMQT."
@@ -174,24 +197,7 @@ void test_each_record_makes_the_state_of_its_row(void)
             {
                 continue; // the two sets of a state share no source, and INCLUDE has one set
             }
-            for (embed_u8 type = IDEMIP_IGMP_IS_IN; type <= IDEMIP_IGMP_BLOCK; type++)
-            {
-                for (unsigned a = 0u; a < ALL_SETS; a++)
-                {
-                    start(version, exclude, x, y);
-                    record(version, type, a);
-                    const Row want = row_of(exclude, x, y, type, a);
-                    const State got = state(version);
-                    if (want.exclude || want.on != 0u)
-                    {
-                        TEST_ASSERT_EQUAL(want.exclude, got.exclude);
-                    }
-                    TEST_ASSERT_EQUAL_HEX(want.on, got.on);
-                    TEST_ASSERT_EQUAL_HEX(want.off, got.off);
-                    TEST_ASSERT_EQUAL_HEX(want.ask, got.at_lmqt);
-                    TEST_ASSERT_EQUAL(want.ask_group, got.group_at_lmqt);
-                }
-            }
+            each_record_at(version, exclude, x, y);
         }
     }
 }

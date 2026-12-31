@@ -193,6 +193,87 @@ static void put_status(embed_u16 code)
                .width = MMGR_ENDIAN_16);
 }
 
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_RUNS_RESOLVER
+// The option of RFC 6334 that the server gives, or null, and what the server of names has for it.
+static const embed_u8 *g_aftr_option;
+static embed_word g_aftr_option_len;
+static const embed_u8 *g_aftr_addr;
+static unsigned g_aftr_asks;
+static embed_u8 g_aftr_question[64]; // the name in the last question for it
+
+// One AAAA record for the name in the question, or an answer with no record.
+static void answer_name(const embed_u8 *ip)
+{
+    static embed_u8 frame[FRAME];
+    const embed_u8 *const asked_udp = ip + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *const out = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const udp = out + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *const msg = udp + IDEMIP_UDP_HDR_LEN;
+    const embed_word behind = 5u;  // the root of the name, the type and the class
+    const embed_word record = 28u; // the answer with its address
+    embed_word len = IDEMIP_DNS_HDR_LEN;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg, .src = asked_udp + IDEMIP_UDP_HDR_LEN,
+               .bytes = (embed_word)(idemip_udp_len(asked_udp) - IDEMIP_UDP_HDR_LEN));
+    while (msg[len] != 0u)
+    {
+        len += msg[len];
+        len++;
+    }
+    len += behind;
+    // The host has a question of its own for the prefix of a NAT64 (RFC 7050), whose first label has eight octets.
+    if (msg[IDEMIP_DNS_HDR_LEN] != 8u)
+    {
+        g_aftr_asks++;
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(EMBED_SIZEOF(g_aftr_question), len - IDEMIP_DNS_HDR_LEN);
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = g_aftr_question, .src = msg + IDEMIP_DNS_HDR_LEN,
+                   .bytes = (embed_word)(len - IDEMIP_DNS_HDR_LEN));
+    }
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(28u, msg[len - 3u], "RFC 6334 sec 5 has an AAAA record");
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 2u, .val = 0x8180u, .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 6u, .val = (g_aftr_addr != EMBED_NULL) ? 1u : 0u,
+               .width = MMGR_ENDIAN_16);
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = msg + 8u, .val = 0u, .width = MMGR_ENDIAN_32);
+    if (g_aftr_addr != EMBED_NULL)
+    {
+        static const embed_u8 head[12] = {0xC0u, 0x0Cu, 0u, 28u, 0u, 1u, 0u, 0u, 0x0Eu, 0x10u, 0u, 16u};
+        EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg + len, .src = head, .bytes = EMBED_SIZEOF(head));
+        keep(msg + len + 12u, g_aftr_addr);
+        len += record;
+    }
+    const embed_u16 udp_len = (embed_u16)(IDEMIP_UDP_HDR_LEN + len);
+    const IdemIpIp6BuildArgs header = {.src = idemip_ip6_dst(ip),
+                                       .dst = idemip_ip6_src(ip),
+                                       .payload_len = udp_len,
+                                       .next_hdr = IDEMIP_UDP_PROTO,
+                                       .hop_limit = 64u};
+    embed_u32 sum = 0u;
+    idemip_eth_build(frame, g_mac[0], g_mac[ROUTER], (embed_u16)IDEMIP_ETHERTYPE_IPV6);
+    idemip_ip6_build(out, &header);
+    udp_write.build(udp, 53u, idemip_udp_src_port(asked_udp), udp_len);
+    TEST_ASSERT_TRUE(pseudo.accum6(&sum, IDEMIP_UDP_PROTO, header.src, header.dst, udp_len));
+    idemip_udp_set_cksum(udp, idemip_cksum_final(idemip_cksum_accum(sum, udp, udp_len)));
+    put_on_wire(ROUTER, frame, (embed_word)IDEMIP_ETH_HDR_LEN + IDEMIP_IPV6_HDR_LEN + udp_len);
+}
+
+// The router answers for its own address, and the server of names each question.
+static void names_station(const embed_u8 *frame)
+{
+    const embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    const embed_u8 *const upper = ip + IDEMIP_IPV6_HDR_LEN;
+    if (idemip_ip6_next_hdr(ip) == IDEMIP_IP6_NH_ICMPV6 && upper[0] == (embed_u8)IDEMIP_ICMP6_NEIGHBOR_SOLICIT &&
+        idemip_bytes_eq(upper + IDEMIP_ICMP6_OFF_NS_TARGET, g_router, IDEMIP_IP6_ADDR_LEN))
+    {
+        answer(g_router, (embed_u8)(IDEMIP_ICMP6_NA_FLAG_S | IDEMIP_ICMP6_NA_FLAG_O | IDEMIP_ICMP6_NA_FLAG_R),
+               g_mac[ROUTER]);
+        tell(g_router, idemip_ip6_src(ip));
+    }
+    if (idemip_ip6_next_hdr(ip) == IDEMIP_UDP_PROTO && idemip_udp_dst_port(upper) == 53u)
+    {
+        answer_name(ip);
+    }
+}
+#endif
+
 // RFC 9915 sec 18.3: the server answers each message of the client.
 static void serve(const embed_u8 *frame)
 {
@@ -266,6 +347,12 @@ static void serve(const embed_u8 *frame)
         {
             put_octets(IDEMIP_DHCP6_OPT_DNS_SERVERS, g_router, IDEMIP_IP6_ADDR_LEN);
         }
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_RUNS_RESOLVER
+        if (g_aftr_option != EMBED_NULL)
+        {
+            put_octets(IDEMIP_DHCP6_OPT_AFTR_NAME, g_aftr_option, (embed_u16)g_aftr_option_len);
+        }
+#endif
         break;
     }
     give_reply(0u);
@@ -475,6 +562,125 @@ void test_an_exchange_for_the_configuration_goes_on(void)
     router_has(IDEMIP_ICMP6_RA_FLAG_O, 2u, IDEMIP_ICMP6_ND_PREFIX_FLAG_L, LIFE);
     run_for(60000u);
     TEST_ASSERT_EQUAL_UINT(asked_for + 1u, heard(IDEMIP_DHCP6_INFORMATION_REQUEST));
+}
+
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_RUNS_RESOLVER
+static embed_u8 *g_dslite;
+static IdemIpDhcp6Cfg g_b4;
+static const Addr6 g_aftr = {0x20u, 0x01u, 0x0Du, 0xB8u, 0u, 0xAAu, [15] = 1u};
+// RFC 6334 sec 3 has the name "aftr.example.com.".
+static const embed_u8 g_aftr_name[18] = {4u,  'a', 'f', 't', 'r', 7u,  'e', 'x', 'a',
+                                         'm', 'p', 'l', 'e', 3u,  'c', 'o', 'm', 0u};
+
+static DsliteIfIo *tunnel(void)
+{
+    return IDEMIP_DSLITE_IF_IO(g_dslite);
+}
+
+static void b4_station(const embed_u8 *frame)
+{
+    names_station(frame);
+    serve(frame);
+}
+
+// A host that is a B4 element, with a lease.
+static void b4_host(void)
+{
+    idemip_test_borrow(&g_dslite, IDEMIP_DSLITE_IF_BORROW, idemip_owner_dslite_if);
+    DsliteIf.clear(g_dslite);
+    g_b4 = g_plain;
+    g_b4.dslite = EMBED_TRUE;
+    g_client[0] = (Ip6ConfigBindArgs){.cfg = &g_b4, .dslite = g_dslite};
+    g_station = b4_station;
+    g_server.names = EMBED_TRUE;
+    g_aftr_option = g_aftr_name;
+    g_aftr_option_len = EMBED_SIZEOF(g_aftr_name);
+    g_aftr_addr = g_aftr;
+    g_aftr_asks = 0u;
+    hosts_up(1u);
+    tunnel()->bind_args =
+        (DsliteIfBindArgs){.netif = g_host[0].u.netif, .resolver = g_host[0].u.names.resolver, .index = 1u, .link = 0u};
+    DsliteIf.bind(g_dslite);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tunnel()->status);
+    run_for(4000u);
+    router_says(IDEMIP_ICMP6_RA_FLAG_M);
+    run_for(8000u);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_DHCP6_BOUND, client()->state);
+}
+#endif
+
+// RFC 6334 sec 5: "The B4 system performs standard DNS resolution using the provided FQDN to resolve a AAAA Resource
+// Record". The tunnel then has that address, and it goes with the link and with the name.
+//
+// RFC 6333 sec 4.3: "A directly connected DS-Lite device SHOULD send its DNS requests over IPv6 to the IPv6 DNS server
+// it has been configured to use."
+// RFC 7084 sec 4.4.2: "The CE router MUST support configuration of DS-Lite via the DS-Lite DHCPv6 option [RFC6334]."
+// RFC 6333 sec 5.4: "In order to guarantee interoperability, a B4 element SHOULD implement the DHCPv6 option defined in
+// [RFC6334]."
+// RFC 6334 sec 5: "If any DNS response contains more than one IPv6 address, the B4 system picks only one IPv6 address
+// and uses it as a remote tunnel endpoint for the interface being configured in the current message exchange." RFC 6334
+// sec 5: "The B4 system MUST NOT establish more than one DS-Lite tunnel at the same time per interface."
+void test_a_lease_with_the_name_of_an_aftr_brings_the_tunnel_up(void)
+{
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_RUNS_RESOLVER
+    b4_host();
+    TEST_ASSERT_TRUE(tunnel()->live);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(g_aftr, tunnel()->aftr, IDEMIP_IP6_ADDR_LEN);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(g_aftr_name, g_aftr_question, EMBED_SIZEOF(g_aftr_name), "the name");
+    TEST_ASSERT_EQUAL_UINT(1u, g_aftr_asks);
+    // The link goes and comes back, and the Reply to a Confirm has no name. The Renew has it again.
+    const embed_u32 gone = g_now;
+    link_goes(EMBED_FALSE);
+    run_for(1000u);
+    TEST_ASSERT_FALSE(tunnel()->live);
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(1000u, gone, tunnel()->tick_args.now_ms, "the tunnel hears of the time too");
+    link_goes(EMBED_TRUE);
+    run_for(20000u);
+    router_says(IDEMIP_ICMP6_RA_FLAG_M);
+    run_for((LIFE / 2u + 100u) * 1000u);
+    TEST_ASSERT_TRUE(tunnel()->live);
+    // The provider takes the name back, so the next Reply ends the tunnel.
+    g_aftr_option = EMBED_NULL;
+    run_for((LIFE / 2u + 100u) * 1000u);
+    TEST_ASSERT_FALSE(tunnel()->live);
+#else
+    TEST_IGNORE_MESSAGE("the build has no DS-Lite or no resolver");
+#endif
+}
+
+// A name with no address is asked for again after a time, and an address of IPv4 on the link holds the tunnel down (RFC
+// 7084 sec 4.4.2, DLW-3). The wait of the node has both, because its tick has work at the end of each wait alone.
+void test_a_name_with_no_address_is_asked_for_again(void)
+{
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_RUNS_RESOLVER
+    g_aftr_addr = EMBED_NULL;
+    b4_host();
+    g_aftr_addr = EMBED_NULL;
+    embed_u8 *const netif = g_host[0].u.netif;
+    IDEMIP_NETIF_IO(netif)->addr4_args = (NetifAddr4Args){.addr = 0xC6336405u, .netmask = 0xFFFFFF00u, .index = 0u};
+    Netif.set_addr4(netif);
+    run_for(1000u);
+    TEST_ASSERT_FALSE(tunnel()->live);
+    IDEMIP_NETIF_IO(netif)->addr4_args = (NetifAddr4Args){.index = 0u};
+    Netif.set_addr4(netif);
+    // The name goes away and comes back with a new Reply, and then with no address at all.
+    tunnel()->learn_args = (DsliteIfLearnArgs){.name = EMBED_NULL};
+    DsliteIf.learn(g_dslite);
+    static const embed_u8 other[] = {5u, 'o', 't', 'h', 'e', 'r', 0u};
+    tunnel()->tick_args.now_ms = g_now;
+    tunnel()->learn_args = (DsliteIfLearnArgs){.name = other, .len = EMBED_SIZEOF(other)};
+    DsliteIf.learn(g_dslite);
+    TEST_ASSERT_EQUAL_INT(IDEMIP_OK, tunnel()->status);
+    const unsigned before = g_aftr_asks;
+    run_for(1000u);
+    TEST_ASSERT_EQUAL_UINT(before + 1u, g_aftr_asks);
+    TEST_ASSERT_FALSE(tunnel()->live);
+    g_aftr_addr = g_aftr;
+    run_for(3600000u);
+    TEST_ASSERT_TRUE(tunnel()->live);
+#else
+    TEST_IGNORE_MESSAGE("the build has no DS-Lite or no resolver");
+#endif
 }
 
 // A caller that gives the servers itself binds the units with no resolver.
@@ -1046,8 +1252,10 @@ void test_the_router_of_a_lease_has_its_preferred_lifetime(void)
     router_has(0u, 1u, (embed_u8)(PREFIX_LA | P_FLAG), LIFE);
     Nd6Io *const nd = IDEMIP_ND6_IO(g_host[0].u.near.nd);
     embed_bool seen = EMBED_FALSE;
-    for (unsigned i = 0u; i < 20000u && !seen; i++)
+    unsigned turns = 0u;
+    while (turns < 20000u && !seen)
     {
+        turns++;
         nd->prefix_args = (Nd6PrefixArgs){0};
         run_for(1u);
         seen = (embed_bool)(nd->prefix_args.prefix_len == 56u);

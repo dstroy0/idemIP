@@ -2,6 +2,31 @@
 
 The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` writes it.
 
+## `test_dslite_link`
+
+| Behavior | More | Rule |
+| --- | --- | --- |
+| A datagram of the site goes to the aftr. | RFC 6333 sec 5.2 has the tunnel, and RFC 2473 sec 5 each field of the header. The datagram has the address of the host still, because the AFTR has the address translation. | RFC6333-4.2-SHOULD-1 RFC6333-7.1-MUST-1 RFC6333-7.1-MUST-2 RFC7084-4.4.2-SHOULD-1 RFC7084-4.4.2-MUST-1 RFC7084-4.4.2-MUST-3 |
+| A full datagram goes in fragments of ipv6. | A datagram of 1500 octets has no room in one packet of the link. The packet goes in fragments, and the datagram in it has none. | RFC6333-5.3-MUST-1 RFC6333-5.3-MUST-2 RFC6333-5.3-MUST-3 |
+| A datagram that nobody can cut gets the mtu of the tunnel. | RFC 2473 sec 7.2 (a) has a message with the MTU of the tunnel for a datagram that nobody can cut. |  |
+| A provider that does not answer is an unreachable host. | RFC 4861 sec 7.2.2 has the message for a next hop that does not answer. The host hears of it in IPv4, about the datagram that it sent. |  |
+| The tunnel of another host is a packet like each other one. | A packet with a datagram of IPv4 that another host made for an AFTR of its own is no datagram of this tunnel. Where the provider does not answer, the host hears of the whole packet in IPv6 (RFC 4443 sec 3.1). |  |
+| A datagram from the aftr goes to the host. |  |  |
+| The fragments of a packet are one datagram. | The datagram has 1500 octets. | RFC6333-5.3-MUST-1 RFC6333-5.3-MUST-4 |
+| The aftr can ask the router. | The AFTR asks the router, and the answer goes back by the tunnel. |  |
+| A datagram of the router has the mtu of the tunnel. | RFC 2473 sec 7.2 (a) has a datagram with Don't Fragment that is too long go no further, and a probe is one too. The packet of each other one goes in fragments, up to the MTU of the tunnel. |  |
+| A send path with no room is busy. | With no room for one more datagram, or with no Identification for its fragments, the datagram stays with the caller. |  |
+| An aftr at an address of the router is no way out. | An AFTR with an address of this router is no other end, so nothing goes to it, and the host has no way out. |  |
+| The mtu is the one of a tunnel that is up. |  |  |
+| A packet of the aftr by another way. | The packet of an AFTR can come by another link. A router with no tunnel has no use for it, and a packet that is longer than the place for a copy cannot get the class of its header. |  |
+| Each interface has a tunnel of its own. | RFC 6333 sec 5.7 has another address of the range for the second one. | RFC6334-5-MUST-6 |
+| Two tunnels to one aftr differ by their link. | Two tunnels to one AFTR differ by their link alone, and a packet is of the tunnel of the link that it came by. |  |
+| The forwarder asks at the time of the datagram. | The forwarder asks for the MTU of the tunnel at the time of the datagram. |  |
+| Each packet in fragments has its own identification. | RFC 8200 sec 4.5 has an Identification of its own for each packet that goes in fragments, and RFC 4293 counts such a packet. One that fits has neither. |  |
+| Nothing goes back into the tunnel. | A datagram that came out of the tunnel for an address that is not of the site has no way back into it. |  |
+| A mark of congestion comes through. | Figure 4 of RFC 6040, for a datagram of IPv4 in a packet of IPv6. The six bits beside that field are those of the packet. | RFC6040-4.2-MUST-1 RFC6333-7.1-MUST-2 |
+| Native ipv4 has no tunnel beside it. |  | RFC6333-5.6-SHOULD-1 RFC6333-5.6-SHOULD-2 RFC7084-4.4.2-SHOULD-2 |
+
 ## `test_full_tables`
 
 | Behavior | More | Rule |
@@ -90,14 +115,16 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A router with the m flag gives an address. | RFC 4861 sec 4.2: the M flag "indicates that addresses are available via Dynamic Host Configuration Protocol". | RFC7084-4.2-MUST-1 RFC7084-4.2-MUST-15 RFC8504-6.5-SHOULD-1 RFC9915-7.2-MUST-1 RFC9915-7.2-MUST-3 RFC9915-7.2-SHOULD-1 RFC9915-17.1-SHOULD-1 RFC9915-18.2.10.1-MUST-1 |
 | A router with the o flag gives the other configuration. | RFC 4861 sec 4.2: the O flag "indicates that other configuration information is available via DHCPv6". "If the M flag is set, the O flag is redundant". | RFC8504-8.1-SHOULD-1 RFC9915-18.2.10-SHOULD-1 RFC9915-18.2.12-MUST-3 RFC9915-21.23-SHOULD-2 |
 | An exchange for the configuration goes on. | A link that goes, and a prefix that comes, do not start the exchange again while it runs. A prefix that comes after it starts one. | RFC9915-18.2.12-MUST-3 |
+| A lease with the name of an aftr brings the tunnel up. | The tunnel then has that address, and it goes with the link and with the name. | RFC6333-4.3-SHOULD-1 RFC6333-5.4-SHOULD-1 RFC6334-5-MUST-5 RFC7084-4.4.2-MUST-2 |
+| A name with no address is asked for again. | A name with no address is asked for again after a time, and an address of IPv4 on the link holds the tunnel down (RFC 7084 sec 4.4.2, DLW-3). The wait of the node has both, because its tick has work at the end of each wait alone. |  |
 | A client with no resolver tells nobody. | A caller that gives the servers itself binds the units with no resolver. |  |
-| An address of another node goes back to the server. |  | RFC3315-18.1.7-MUST-3 RFC9915-18.2.8-MUST-6 RFC9915-18.2.10.1-MUST-1 |
+| An address of another node goes back to the server. |  | RFC9915-18.2.8-MUST-6 RFC9915-18.2.10.1-MUST-1 |
 | A renewal with no server of names takes the old one away. | RFC 9915 sec 18.2.4 has the Renew at T1, and the address gets the lifetimes of the Reply. With no server, the address ends with its valid lifetime (sec 18.2.5), and the client asks for a new one. | RFC9915-18.2.10.5-SHOULD-1 RFC9915-21.6-MUST-3 |
 | The address has the lifetimes of its lease. |  |  |
 | A lease puts no prefix on the link. | RFC 9915 sec 18.2.10.1 has no prefix on the link from the address of a lease. A router alone can say that one is. | RFC9915-18.2.10.1-MUST-2 RFC9915-18.2.10.1-MUST-3 RFC9915-21.6-MUST-1 |
 | A reply with another address takes its place. | RFC 9915 sec 18.2.9 has a server give another address in a Reply, and the interface then has that one alone. |  |
 | An address with no place is a failure. | An interface with no place for the address tells the application, and the next Reply gives it another try. |  |
-| A link that comes back has a confirm. | RFC 9915 sec 18.2.12: a client that "may have moved to a new link" and "has obtained addresses" "SHOULD initiate a Confirm/Reply message exchange". No address is in use before the answer. sec 18.2.3 has the client go on with its leases where no server answers. | RFC3315-15.1-SHOULD-1 RFC3315-18.1.2-MUST-1 RFC9915-16.1-SHOULD-1 RFC9915-18.2.12-SHOULD-1 RFC9915-18.2.12-MUST-1 |
+| A link that comes back has a confirm. | RFC 9915 sec 18.2.12: a client that "may have moved to a new link" and "has obtained addresses" "SHOULD initiate a Confirm/Reply message exchange". No address is in use before the answer. sec 18.2.3 has the client go on with its leases where no server answers. | RFC9915-16.1-SHOULD-1 RFC9915-18.2.12-SHOULD-1 RFC9915-18.2.12-MUST-1 |
 | A lease that ended with the link down is no lease. | The lease can end while the interface is down. | RFC9915-18-MUST-2 |
 | A client with no lease goes on after the link. | An offer of a server on the last link has no use on this one. A Solicit goes on. |  |
 | An anonymous client starts again on a new link. | RFC 7844 sec 4.2: such clients "SHOULD NOT send Confirm messages and instead SHOULD directly try to acquire addresses on the new link". | RFC7844-4.2-SHOULD-1 RFC7844-4.2-SHOULD-2 RFC7844-4.4-MUST-1 |
@@ -430,6 +457,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | The provider can ask the router of the site. | The echo of the provider goes to that address, and its answer goes back by the tunnel. | RFC5969-5-SHOULD-1 |
 | The answer to a probe comes from the address of the probe. | The answer comes from the address that the probe names, and not from the one that the router has for a new packet. It has the clock of the packet that it answers. |  |
 | The probe of a neighbor has an answer. | The answer has no option, because a tunnel has no hardware address. | RFC4213-3.8-MUST-1 RFC4213-3.8-SHOULD-2 RFC4213-3.8-MUST-2 RFC4213-5-MUST-3 |
+| A tunnel in the tunnel is an unknown header. | A datagram of IPv4 in a packet that is in the tunnel already goes no further. The answer is the one for a Next Header that the node does not know. |  |
 | The rest of the site has no route. | RFC 7084 sec 4.2 WPD-5 has the rest of the delegated prefix as the null destination, and RFC 5969 sec 7.1.1 has the same "black hole route". The packet does not go back into the tunnel. |  |
 | A mark of congestion comes through the tunnel. | Each cell of figure 4 of RFC 6040, and the mark that a router of IPv4 made is in the packet that goes on. The mode of the way in changes nothing here. | RFC3168-9.1.1-MUST-1 RFC3168-9.1.1-MUST-2 RFC3168-9.1.1-SHOULD-1 RFC6040-4.1-MUST-1 RFC6040-4.1-MUST-2 RFC6040-4.2-MUST-1 RFC6040-4.2-MUST-2 RFC6040-4.2-MUST-3 RFC6040-4.2-MUST-4 RFC6040-4.2-MUST-5 RFC6040-4.2-SHOULD-1 RFC6040-4.3-MUST-1 RFC6040-4.3-MUST-2 RFC6040-4.3-MUST-6 RFC6040-4.3-SHOULD-1 |
 | The fragments of a datagram are one packet. | The packet has 1480 octets, which a datagram of 1500 octets has room for. | RFC4213-3.2.1-MUST-3 RFC4213-3.6-MUST-3 RFC4213-3.6-MUST-4 RFC4213-3.6-MUST-5 |

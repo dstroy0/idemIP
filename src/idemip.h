@@ -297,6 +297,7 @@
 #include "src/ethernet/phy.h"      // the driver contract and the claim/release frame path
 #include "src/ethernet/vlan.h"     // IEEE 802.1Q C-Tag
 #include "src/netif/dma.h"         // the descriptor rings and the pin count
+#include "src/netif/dslite_if.h"   // RFC 6333 sec 5, RFC 2473
 #include "src/netif/ip4_config.h"  // RFC 5227, RFC 2131, RFC 3927
 #include "src/netif/ip6_config.h"  // RFC 9915
 #include "src/netif/ip6_subnets.h" // RFC 7084 sec 4.3, RFC 9096

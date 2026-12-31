@@ -1108,8 +1108,10 @@ void test_a_reboot_with_no_answer_is_reported(void)
     link_goes(EMBED_TRUE);
     (void)events();
     embed_u8 seen = 0u;
-    for (unsigned i = 0u; i < 200u && (seen & IDEMIP_IP4_CONFIG_EV_NO_ANSWER) == 0u; i++)
+    unsigned turns = 0u;
+    while (turns < 200u && (seen & IDEMIP_IP4_CONFIG_EV_NO_ANSWER) == 0u)
     {
+        turns++;
         run_for(1000u);
         seen |= events();
     }
@@ -1253,7 +1255,7 @@ void test_the_claim_of_an_address_is_a_step(void)
     IDEMIP_AUTOIP_IO(u.autoip)->state = IDEMIP_AUTOIP_STATE_BOUND;
     host_up(EMBED_FALSE, EMBED_TRUE);
     link_goes(EMBED_TRUE);
-    AutoIpIo *const machine = IDEMIP_AUTOIP_IO(u.autoip);
+    const AutoIpIo *const machine = IDEMIP_AUTOIP_IO(u.autoip);
     unsigned turns = 0u;
     do
     {

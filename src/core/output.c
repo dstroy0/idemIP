@@ -71,6 +71,9 @@ typedef struct
     embed_u32 ready;
 #if IDEMIP_ENABLE_IPV6
     embed_u8 *nd6[IDEMIP_NETIF_COUNT];
+#if IDEMIP_RUNS_DSLITE_IF
+    embed_u8 *dslite[IDEMIP_NETIF_COUNT]; // the tunnel that the row is, or null
+#endif
 #if !IDEMIP_ENABLE_IP6_IDENT
     embed_u32 ident6;
 #endif
@@ -270,7 +273,7 @@ static void out_reset(OutputIo *io)
     io->frames = 0u;
     io->path.netif = IDEMIP_OUTPUT_NETIF_ANY;
 #if IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IP4_SECURITY
-    io->label_len = 0u;
+    io->path.label_len = 0u;
 #endif
 }
 
@@ -1700,14 +1703,14 @@ static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, I
 #endif
     const IdemIpPathError error = ip6_path.choose(&args, path);
     const embed_u8 netif = path->netif; // none for a path that stays in this host
-    if (error == IDEMIP_PATH_ERR_NONE && netif != IDEMIP_OUTPUT_NETIF_ANY)
+    if (error == IDEMIP_PATH_ERR_NONE && netif < IDEMIP_NETIF_COUNT)
     {
         path->mtu = out_room(work, netif, path->mtu);
         path->link_mtu = out_room(work, netif, path->link_mtu);
-    }
-    if (error == IDEMIP_PATH_ERR_NONE && path->probed)
-    {
-        out_probe6(work, path->netif, path->probe);
+        if (path->probed)
+        {
+            out_probe6(work, netif, path->probe);
+        }
     }
     // The two lists have one order, which the asserts above hold.
     return (IdemIpOutputError)error;
@@ -1847,6 +1850,9 @@ void idemip_output_if_bind(embed_u8 *work)
 #if IDEMIP_ENABLE_IPV6
     OUT_CTX(work)->nd6[args->index] = args->nd6;
 #endif
+#if IDEMIP_RUNS_DSLITE_IF
+    OUT_CTX(work)->dslite[args->index] = args->dslite;
+#endif
     OUT_IF_AT(work, args->index)->f.vid = args->vid;
     OUT_IF_AT(work, args->index)->f.tagged = args->tagged;
     OUT_IF_AT(work, args->index)->f.held_len = 0u;
@@ -1881,7 +1887,7 @@ void idemip_output_path4(embed_u8 *work)
         const OutputSend4Args each = {.dst = last, .label = io->path4_args.label};
         OutLabel label;
         io->error = out_label(work, &path, &each, &label);
-        io->label_len = label.len;
+        io->path.label_len = label.len;
     }
 #endif
     if (io->error == IDEMIP_OUTPUT_ERR_NONE)
@@ -1899,6 +1905,155 @@ void idemip_output_path4(embed_u8 *work)
         }
     }
 }
+
+#if IDEMIP_RUNS_DSLITE_IF
+
+// --- the DS-Lite tunnel ----------------------------------------------------------
+
+static Ip6PathArgs out_path6_args(embed_u8 *work);
+static IdemIpOutputError out_path6(embed_u8 *work, const OutputPath6Args *ask, Ip6Path *path);
+static OutWay out_way6(const Ip6Path *path);
+static embed_bool out_identify6(embed_u8 *work, embed_bool divide, embed_u32 *ident);
+
+// The tunnel that an interface is, or null.
+//
+// RFC 6334 sec 5: "if the B4 system is attached to multiple networks that provide the AFTR-Name option, then the B4
+// system MUST configure a tunnel for each interface separately, as each DS-Lite tunnel provides IPv4 connectivity for
+// each distinct interface."
+static const DsliteIfIo *out_dslite(embed_u8 *work, embed_u8 netif)
+{
+    embed_u8 *const unit = OUT_CTX(work)->dslite[netif];
+    return (unit != EMBED_NULL) ? IDEMIP_DSLITE_IF_IO(unit) : EMBED_NULL;
+}
+
+// The path of IPv6 to the AFTR, by the interface to the provider alone.
+//
+// RFC 7084 sec 4.4.2: "It is expected that DS-Lite traffic is forwarded over the CE router's native IPv6 WAN interface,
+// and not encapsulated in another tunnel."
+static IdemIpOutputError out_aftr_path(embed_u8 *work, const DsliteIfIo *io, Ip6Path *path)
+{
+    const OutputPath6Args ask = {.dst = io->aftr, .netif = io->link};
+    const IdemIpOutputError error = io->live ? out_path6(work, &ask, path) : IDEMIP_OUTPUT_ERR_NO_ROUTE;
+    return (error == IDEMIP_OUTPUT_ERR_NONE && path->cast != IDEMIP_PATH_UNICAST) ? IDEMIP_OUTPUT_ERR_DESTINATION
+                                                                                  : error;
+}
+
+// The octets of a datagram that one packet has room for.
+static embed_u16 out_aftr_mtu(const Ip6Path *path)
+{
+    return (embed_u16)(path->mtu - IDEMIP_IPV6_HDR_LEN);
+}
+
+// The IPv6 header in front of the datagram of @p total octets that is in the row already. The packet is one of this
+// node, so its fragments are too.
+//
+// RFC 6333 sec 7.1: "Tunneling MUST be done in accordance to [RFC2473] and [RFC4213]."
+// RFC 6333 sec 7.1: "Traffic classes ([RFC2474]) from the IPv4 headers MUST be carried over to the IPv6 headers and
+// vice versa." RFC 7084 sec 4.4.2: "If DS-Lite is supported, it MUST be implemented according to [RFC6333]." RFC 6333
+// sec 5.3: "the B4 element MUST perform fragmentation and reassembly if the outgoing link MTU cannot accommodate the
+// extra IPv6 header." RFC 6333 sec 5.3: "Fragmentation MUST happen after the encapsulation of the IPv6 packet."
+static void out_carry(embed_u8 *work, embed_u8 index, const DsliteIfIo *io, const Ip6Path *path, embed_u32 ident)
+{
+    embed_u8 *const packet = OUT_DGRAM_AT(work, index);
+    const embed_u8 *const datagram = packet + IDEMIP_IPV6_HDR_LEN;
+    embed_u8 *const frag = OUT_FRAG_AT(work, index);
+    const embed_u16 total = idemip_ip4_total_len(datagram);
+    // Explicit cast narrows the length, which IDEMIP_OUTPUT_BYTES bounds at 65535
+    const embed_u16 len = (embed_u16)(IDEMIP_IPV6_HDR_LEN + total);
+    const IdemIpIp6BuildArgs header = {.src = path->src,
+                                       .dst = io->aftr,
+                                       .payload_len = total,
+                                       .next_hdr = IDEMIP_DSLITE_PROTO,
+                                       .hop_limit = (embed_u8)IDEMIP_IP_DEFAULT_TTL,
+                                       .traffic_class = idemip_ip4_tos(datagram)};
+    idemip_ip6_build(packet, &header);
+    Ip6Frag.clear(frag);
+    IDEMIP_IP6_FRAG_IO(frag)->begin_args = (Ip6FragBeginArgs){.pkt = packet,
+                                                              .len = len,
+                                                              .ident = ident,
+                                                              .mtu = path->mtu,
+                                                              .upper_hdr_len = (embed_u16)idemip_ip4_hdr_len(datagram)};
+    Ip6Frag.begin(frag);
+    out_count_datagram(work, IDEMIP_IP4_VERSION, total, IDEMIP_PATH_UNICAST);
+    out_if_count(work, io->index, IDEMIP_STAT_IF_OUT_UCAST_PKTS, 1u);
+    out_if_count(work, io->index, IDEMIP_STAT_IF_OUT_OCTETS, len);
+    out_count(work, IDEMIP_STAT_IP6_OUT_REQUESTS, 1u);
+    if (len > path->mtu)
+    {
+        out_count(work, IDEMIP_STAT_IP6_OUT_FRAG_REQDS, 1u);
+    }
+}
+
+// The row of a packet to the AFTR, or OUT_ROW_NONE with none.
+static embed_u8 out_aftr_row(embed_u8 *work, const Ip6Path *path, embed_word total, embed_u32 *ident)
+{
+    const OutWay way = out_way6(path);
+    const embed_u8 index = out_row(work, &way);
+    if (index == OUT_ROW_NONE || !out_identify6(work, (embed_bool)(total > out_aftr_mtu(path)), ident))
+    {
+        return OUT_ROW_NONE;
+    }
+    out_start(work, index, &way, IDEMIP_OUTPUT_NETIF_ANY, g_out_broadcast);
+    return index;
+}
+
+// A datagram of this node to the AFTR. RFC 2473 sec 7.2 (a) has one with Don't Fragment that is too long go no further.
+static void out_send_dslite(embed_u8 *work, const Ip4Path *path, embed_word total, const OutLabel *label)
+{
+    OutputIo *const io = OUT_IO(work);
+    const OutputSend4Args *const args = &io->send4_args;
+    const embed_bool df = (embed_bool)(args->df || args->probe);
+    const DsliteIfIo *const tunnel = out_dslite(work, path->netif);
+    Ip6Path way;
+    io->error = out_aftr_path(work, tunnel, &way);
+    if (io->error == IDEMIP_OUTPUT_ERR_NONE && df && total > out_aftr_mtu(&way))
+    {
+        io->error = IDEMIP_OUTPUT_ERR_TOO_BIG;
+    }
+    if (io->error != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        out_refuse(work, io->error, IDEMIP_STAT_IP4_OUT_DISCARDS);
+        return;
+    }
+    embed_u16 ident4 = 0u;
+    embed_u32 ident6 = 0u;
+    const embed_u8 index =
+        (out_identify(work, df, &ident4) == IDEMIP_OK) ? out_aftr_row(work, &way, total, &ident6) : OUT_ROW_NONE;
+    if (index == OUT_ROW_NONE)
+    {
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    out_count(work, IDEMIP_STAT_IP4_OUT_REQUESTS, 1u);
+    out_build(work, OUT_DGRAM_AT(work, index) + IDEMIP_IPV6_HDR_LEN, path, args, ident4, label);
+    out_carry(work, index, tunnel, &way, ident6);
+    out_run(work);
+    io->status = IDEMIP_OK;
+}
+
+void idemip_output_mtu_dslite(embed_u8 *work)
+{
+    if (!work)
+    {
+        return;
+    }
+    OutputIo *const io = OUT_IO(work);
+    out_reset(io);
+    if (!out_ready(work) || io->if_args.index >= IDEMIP_NETIF_COUNT ||
+        out_dslite(work, io->if_args.index) == EMBED_NULL)
+    {
+        return;
+    }
+    Ip6Path path;
+    io->error = out_aftr_path(work, out_dslite(work, io->if_args.index), &path);
+    if (io->error == IDEMIP_OUTPUT_ERR_NONE)
+    {
+        io->path.mtu = out_aftr_mtu(&path);
+        io->status = IDEMIP_OK;
+    }
+}
+
+#endif // IDEMIP_RUNS_DSLITE_IF
 
 // RFC 791 sec 3.1: "the gateway or host IP must send the datagram directly to the next address in the source route
 // through only the directly connected network indicated in the next address to reach the next gateway or host
@@ -1995,6 +2150,14 @@ static void out_send4(embed_u8 *work)
         out_refuse(work, IDEMIP_OUTPUT_ERR_TOO_BIG, IDEMIP_STAT_IP4_OUT_DISCARDS);
         return;
     }
+#if IDEMIP_RUNS_DSLITE_IF
+    if (path.cast == IDEMIP_PATH_UNICAST && out_dslite(work, path.netif) != EMBED_NULL)
+    {
+        // Explicit cast narrows the length, which IDEMIP_DSLITE_MTU bounds.
+        out_send_dslite(work, &path, (embed_word)total, &label);
+        return;
+    }
+#endif
     // RFC 4821 sec 9: "A third mode is REQUIRED where the datagram is sent even if it is larger than the current
     // estimate of the Path MTU."
     path.mtu = args->probe ? path.link_mtu : path.mtu;
@@ -2655,7 +2818,8 @@ void idemip_output_send6(embed_u8 *work)
 // RFC 8201 sec 4 counts its 5 minutes from the last message, so one that does not lower an estimate starts them again.
 static IdemIpStatus out_mtu6(embed_u8 *work, const OutputPath6Args *ask, const Ip6Path *path, embed_u16 mtu)
 {
-    embed_u8 *const cache = (path->cast == IDEMIP_PATH_HOST) ? EMBED_NULL : OUT_CTX(work)->nd6[path->netif];
+    // A path that stays in this host has no interface.
+    embed_u8 *const cache = (path->netif < IDEMIP_NETIF_COUNT) ? OUT_CTX(work)->nd6[path->netif] : EMBED_NULL;
     if (cache == EMBED_NULL)
     {
         return IDEMIP_ERR;
@@ -2873,6 +3037,53 @@ static void out_place_forward(embed_u8 *work, embed_u8 index, const OutWay *way)
 #endif
 }
 
+#if IDEMIP_RUNS_DSLITE_IF
+// The datagram of another host to the AFTR. It keeps its header, and the packet around it goes in fragments where it
+// must.
+//
+// RFC 7084 sec 4.4.2: "The IPv6 CE router MUST NOT perform IPv4 Network Address Translation (NAT) on IPv4 traffic
+// encapsulated using DS-Lite."
+// RFC 6333 sec 4.2: "A DS-Lite CPE SHOULD NOT operate a NAT function between an internal interface and a B4 interface,"
+// RFC 6333 sec 5.3: "The inner IPv4 packet MUST NOT be fragmented."
+// RFC 2473 sec 7.2: "the tunnel entry-point node encapsulates the original packet, and subsequently fragments the
+// resulting IPv6 tunnel packet into IPv6 fragments that do not exceed the Path MTU to the tunnel exit-point."
+static void out_forward_dslite(embed_u8 *work)
+{
+    OutputIo *const io = OUT_IO(work);
+    const OutputForwardArgs *const args = &io->forward_args;
+    const embed_word total = (embed_word)args->hdr_len + args->payload_len;
+    const DsliteIfIo *const tunnel = out_dslite(work, args->netif);
+    Ip6Path way;
+    io->error = out_aftr_path(work, tunnel, &way);
+    if (io->error == IDEMIP_OUTPUT_ERR_NONE &&
+        (total > IDEMIP_DSLITE_MTU || (total > out_aftr_mtu(&way) && idemip_ip4_df(args->hdr))))
+    {
+        io->error = IDEMIP_OUTPUT_ERR_TOO_BIG;
+    }
+    if (io->error != IDEMIP_OUTPUT_ERR_NONE)
+    {
+        out_count(work, IDEMIP_STAT_IP4_OUT_DISCARDS, 1u);
+        return;
+    }
+    embed_u32 ident = 0u;
+    const embed_u8 index = out_aftr_row(work, &way, total, &ident);
+    if (index == OUT_ROW_NONE)
+    {
+        out_count(work, IDEMIP_STAT_IP4_OUT_DISCARDS, 1u);
+        io->status = IDEMIP_BUSY;
+        return;
+    }
+    OUT_ROW_AT(work, index)->f.from = args->from;
+    embed_u8 *const datagram = OUT_DGRAM_AT(work, index) + IDEMIP_IPV6_HDR_LEN;
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = datagram, .src = args->hdr, .bytes = args->hdr_len);
+    EMBED_CALL(memor.cpy, MemoriaCfg, .dst = datagram + args->hdr_len, .src = args->payload,
+               .bytes = args->payload_len);
+    out_carry(work, index, tunnel, &way, ident);
+    out_run(work);
+    io->status = IDEMIP_OK;
+}
+#endif
+
 #if IDEMIP_RUNS_SIXRD_IF
 // The packet of another host into the tunnel. The forwarder refused one that is longer than the tunnel takes.
 static void out_forward_tunnel(embed_u8 *work)
@@ -2932,6 +3143,14 @@ void idemip_output_forward(embed_u8 *work)
     const embed_bool divide = (embed_bool)(total > args->mtu);
     // RFC 4293 sec 5: each datagram that "was successful in finding a path" counts, and a discard after that too.
     out_count(work, counters->forwards, 1u);
+#if IDEMIP_RUNS_DSLITE_IF
+    if (way.version == IDEMIP_IP4_VERSION && way.cast == IDEMIP_PATH_UNICAST &&
+        out_dslite(work, args->netif) != EMBED_NULL)
+    {
+        out_forward_dslite(work);
+        return;
+    }
+#endif
     if (divide)
     {
         out_count(work, counters->frag_reqds, 1u);
@@ -2995,10 +3214,22 @@ static embed_u16 out_outer_len(embed_u8 *work, embed_u8 index)
     {
         return IDEMIP_IPV4_HDR_LEN;
     }
-#else
+#endif
+#if IDEMIP_RUNS_DSLITE_IF
+    const embed_u8 *const packet = OUT_DGRAM_AT(work, index);
+    const embed_bool holds = (embed_bool)(OUT_ROW_AT(work, index)->f.version == IDEMIP_IP6_VERSION &&
+                                          idemip_ip6_next_hdr(packet) == IDEMIP_DSLITE_PROTO);
+    for (embed_u8 i = 0u; i < IDEMIP_NETIF_COUNT; i++)
+    {
+        const DsliteIfIo *const other = out_dslite(work, i);
+        if (holds && other != EMBED_NULL && idemip_bytes_eq(idemip_ip6_dst(packet), other->aftr, IDEMIP_IP6_ADDR_LEN))
+        {
+            return IDEMIP_IPV6_HDR_LEN;
+        }
+    }
+#endif
     (void)work;
     (void)index;
-#endif
     return 0u;
 }
 #endif
@@ -3038,7 +3269,10 @@ void idemip_output_undelivered(embed_u8 *work)
         // Explicit cast narrows the frame, which IDEMIP_OUTPUT_ROOM bounds
         io->back.len = (embed_u16)(IDEMIP_ETH_HDR_LEN + out_len(work, i) - outer);
         idemip_eth_build(frame, nf->hwaddr, g_out_no_mac,
-                         (outer != 0u) ? (embed_u16)IDEMIP_ETHERTYPE_IPV6 : out_type(row->f.version));
+                         // The version of the datagram in a tunnel is the other one.
+                         out_type((outer == 0u)                            ? row->f.version
+                                  : (row->f.version == IDEMIP_IP6_VERSION) ? (embed_u8)IDEMIP_IP4_VERSION
+                                                                           : (embed_u8)IDEMIP_IP6_VERSION));
         io->back.frame = frame;
         io->path.netif = row->f.from;
         io->status = IDEMIP_OK;

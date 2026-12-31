@@ -266,17 +266,16 @@ static unsigned long iters_for(embed_word n)
 #define TAIL_SWEEP(LABEL, FN, MAXR)                                                                                    \
     do                                                                                                                 \
     {                                                                                                                  \
-        double cy_ = 0.0;                                                                                              \
+        embed_u64 cy_ = 0u;                                                                                            \
         BENCH_TIME_CYCLES(cy_, 20000000UL, {                                                                           \
             const embed_word r_ = (embed_word)(bench_i_ & ((MAXR) - 1u));                                              \
             const embed_u64 v_ = (embed_u64)FN(g_a + r_, r_);                                                          \
             BENCH_KEEP(v_);                                                                                            \
         });                                                                                                            \
         (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,                                                                           \
-                              TEXT_SPEC(TEXT_LIT("tail," LABEL ","), MMGR_U32, TEXT_LIT(","), TEXT_FIX(4u),            \
-                                        TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT("\n")),                                  \
-                              MMGR_VU32((embed_u32)(MAXR)), MMGR_VFIX(cy_),                                            \
-                              MMGR_VFIX(cy_ / bench_cycles_per_s() * 1e9));                                            \
+                              TEXT_SPEC(TEXT_LIT("tail," LABEL ","), MMGR_U32, TEXT_LIT(","), BENCH_COST,              \
+                                        TEXT_LIT(","), BENCH_COST, TEXT_LIT("\n")),                                    \
+                              MMGR_VU32((embed_u32)(MAXR)), BENCH_VCOST(cy_), BENCH_VCOST(bench_ns(cy_)));             \
     } while (0)
 
 static void tails(void)
@@ -294,7 +293,7 @@ static void tails(void)
 // The twenty points one span is measured at: four distributions by five densities.
 #define POINTS ((unsigned)DIST_COUNT * 5u)
 
-static double g_best[POINTS];
+static embed_u64 g_best[POINTS];
 
 // One row per (variant, span, distribution, density).
 //
@@ -313,7 +312,7 @@ static double g_best[POINTS];
             const unsigned long it_ = iters_for(n_);                                                                   \
             for (unsigned k_ = 0; k_ < POINTS; k_++)                                                                   \
             {                                                                                                          \
-                g_best[k_] = 1e30;                                                                                     \
+                g_best[k_] = (embed_u64) - 1;                                                                          \
             }                                                                                                          \
             for (unsigned round_ = 0; round_ < BENCH_REPEATS; round_++)                                                \
             {                                                                                                          \
@@ -328,7 +327,7 @@ static double g_best[POINTS];
                         const int v_ = FN(g_a, n_);                                                                    \
                         BENCH_KEEP(v_);                                                                                \
                     }                                                                                                  \
-                    const double cy_ = (double)(bench_cycles() - c0_) / (double)it_;                                   \
+                    const embed_u64 cy_ = bench_each(bench_cycles() - c0_, it_);                                       \
                     if (cy_ < g_best[k_])                                                                              \
                     {                                                                                                  \
                         g_best[k_] = cy_;                                                                              \
@@ -340,11 +339,11 @@ static double g_best[POINTS];
                 (void)IDEMIP_OS_PRINT(                                                                                 \
                     IDEMIP_OS_OUT,                                                                                     \
                     TEXT_SPEC(TEXT_LIT(LABEL ","), MMGR_U32, TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_U64,         \
-                              TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_STR, TEXT_LIT(","), TEXT_FIX(4u),           \
-                              TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT(","), TEXT_FIX(4u), TEXT_LIT("\n")),               \
+                              TEXT_LIT(","), MMGR_U32, TEXT_LIT(","), MMGR_STR, TEXT_LIT(","), BENCH_COST,             \
+                              TEXT_LIT(","), BENCH_COST, TEXT_LIT(","), BENCH_COST, TEXT_LIT("\n")),                   \
                     MMGR_VU32((embed_u32)(WORD_BITS)), MMGR_VU32((embed_u32)(BIG)), MMGR_VU64(n_),                     \
-                    MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(dist_name(k_ / 5u)), MMGR_VFIX(g_best[k_]),                  \
-                    MMGR_VFIX(g_best[k_] / bench_cycles_per_s() * 1e9), MMGR_VFIX(g_best[k_] / (double)n_));           \
+                    MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(dist_name(k_ / 5u)), BENCH_VCOST(g_best[k_]),                \
+                    BENCH_VCOST(bench_ns(g_best[k_])), BENCH_VCOST(bench_each(g_best[k_], n_) / BENCH_PARTS));         \
             }                                                                                                          \
         }                                                                                                              \
     } while (0)

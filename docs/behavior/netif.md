@@ -65,6 +65,19 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A claim with a length and no address is no frame. | The driver reports the length and the address of a claimed frame together, so a length with no address behind it is not a frame this unit can hand on: it is BUSY, the same as no frame at all, since the next claim may bring one. |  |
 | A descriptor no longer held can still be one a pin refers to. | A frame handed back to the engine while a pin is still out on it is still pinned: the hold and the pin count are separate, and either one keeps the descriptor out of the caller's reach. So a descriptor that is no longer held can still be one a pin refers to. |  |
 
+## `test_dslite_if`
+
+| Behavior | More | Rule |
+| --- | --- | --- |
+| The row has the well known addresses. | A second B4 element has another address of the range. |  |
+| An address that is no aftr ends the tunnel. |  |  |
+| A bind refuses what makes no tunnel. |  |  |
+| A packet is one of the aftr. | The AFTR alone sends into the tunnel, and a tunnel that is down takes nothing. |  |
+| A name that no question can have is refused. | A name with an octet that its text cannot have, or that does not end with its root, is no name to ask for. |  |
+| The same name changes nothing. | The name that is there already does not end the tunnel, and another one does. |  |
+| The tick of a tunnel with no resolver. | With no resolver nothing is due, but the end of a tunnel beside an address of IPv4 (RFC 7084 sec 4.4.2, DLW-3). |  |
+| An entry refuses a borrow that is not ready. |  |  |
+
 ## `test_loopif`
 
 | Behavior | More | Rule |

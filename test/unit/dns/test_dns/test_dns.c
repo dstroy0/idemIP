@@ -3340,6 +3340,21 @@ void test_a_record_behind_an_alias_that_names_nothing_readable_is_refused(void)
                                   "an address behind an unreadable alias was cached");
 }
 
+// A reply that is cut at each octet of the name in its question answers nothing, and the question goes on.
+void test_a_reply_that_is_cut_in_its_question_matches_nothing(void)
+{
+    const embed_u8 slot = ask(work_a, "example.com", IDEMIP_DNS_TYPE_A);
+    put_on_the_wire(work_a, slot);
+    const embed_word whole = good_response("example.com", IDEMIP_DNS_TYPE_A, 300u, g_ans4, 4u);
+    for (embed_word len = IDEMIP_DNS_HDR_LEN; len <= IDEMIP_DNS_HDR_LEN + 13u; len++)
+    {
+        deliver_ok(work_a, len);
+        TEST_ASSERT_NOT_EQUAL_INT(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status);
+    }
+    deliver_ok(work_a, whole);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IDEMIP_OK, IDEMIP_DNS_IO(work_a)->status, "the positive control");
+}
+
 // RFC 1035 sec 4.1.2's echoed QNAME is matched against the name the question was asked about, and the
 // two run out together or they do not match at all. sec 3.1's "domain name terminates with the zero
 // length octet for the null label of the root" is the wire's end; in the dotted form that is the

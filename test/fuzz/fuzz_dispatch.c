@@ -555,6 +555,45 @@ static void fuzz_tunnel_open(embed_u8 *receive)
 }
 #endif
 
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_NETIF_COUNT > 2u
+// The second row is a DS-Lite tunnel over the same link, and the remote host is its AFTR. The link gets its address of
+// IPv4 back when the tunnel is up, so one build has both kinds of a tunnel.
+#define FUZZ_B4 1u
+static embed_u8 *dslite_mem;
+
+static void fuzz_b4_open(embed_u8 *receive)
+{
+    static const embed_u8 aftr[IDEMIP_IP6_ADDR_LEN] = {0x20u, 0x01u, 0x0Du, 0xB8u, [15] = 9u};
+    NetifIo *const nf = IDEMIP_NETIF_IO(netif_mem);
+    idemip_test_borrow(&dslite_mem, (embed_word)(IDEMIP_DSLITE_IF_BORROW), idemip_owner_dslite_if);
+    embed_u8 *const unit = dslite_mem;
+    FUZZ_CHECK(unit != EMBED_NULL, "the tunnel to the AFTR has no borrow");
+    DsliteIf.clear(unit);
+    DsliteIfIo *const io = IDEMIP_DSLITE_IF_IO(unit);
+    io->bind_args = (DsliteIfBindArgs){.netif = netif_mem, .index = FUZZ_B4};
+    DsliteIf.bind(unit);
+    nf->addr4_args = (NetifAddr4Args){.index = 0u};
+    Netif.set_addr4(netif_mem);
+    io->up_args.aftr = aftr;
+    DsliteIf.up(unit);
+    FUZZ_CHECK(io->status == IDEMIP_OK, "the tunnel to the AFTR would not come up");
+    nf->addr4_args =
+        (NetifAddr4Args){.addr = FUZZ_LOCAL_IP4, .netmask = FUZZ_NETMASK4, .gw = FUZZ_GATEWAY4, .index = 0u};
+    Netif.set_addr4(netif_mem);
+    OutputIo *const send = IDEMIP_OUTPUT_IO(output_mem);
+    send->if_args = (OutputIfArgs){.dslite = dslite_mem, .index = FUZZ_B4};
+    Output.if_bind(output_mem);
+    FUZZ_CHECK(send->status == IDEMIP_OK, "the tunnel to the AFTR would not go to the send path");
+#if IDEMIP_ENABLE_FORWARD
+    IDEMIP_FORWARD_IO(forward_mem)->if_args = (ForwardIfArgs){.index = FUZZ_B4};
+    Forward.if_bind(forward_mem);
+#endif
+    IDEMIP_DISPATCH_IO(receive)->if_args = (DispatchIfArgs){.dslite = dslite_mem, .index = FUZZ_B4};
+    Dispatch.if_bind(receive);
+    FUZZ_CHECK(IDEMIP_DISPATCH_IO(receive)->status == IDEMIP_OK, "the receive path would not take the tunnel");
+}
+#endif
+
 static void fuzz_output_open(void)
 {
     fuzz_claims = 0u;
@@ -782,7 +821,7 @@ static void fuzz_output(embed_u32 now_ms)
         turns++;
     } while (send->status == IDEMIP_OK && turns < 256u);
     FUZZ_CHECK(turns < 256u, "the send path does not end its turns");
-#if IDEMIP_ENABLE_FORWARD
+#if IDEMIP_ENABLE_FORWARD && IDEMIP_ENABLE_ICMP_ERRORS
     for (Output.undelivered(output_mem); send->status == IDEMIP_OK; Output.undelivered(output_mem))
     {
         IDEMIP_DISPATCH_IO(work)->input_args = (DispatchInputArgs){.frame = send->back.frame,
@@ -793,6 +832,8 @@ static void fuzz_output(embed_u32 now_ms)
                                                                    .desc = IDEMIP_DISPATCH_DESC_NONE};
         Dispatch.undelivered(work);
     }
+#endif
+#if IDEMIP_ENABLE_FORWARD
     for (embed_word i = IDEMIP_FORWARD_BORROW; i < FORWARD_MEM_BYTES; i++)
     {
         FUZZ_CHECK(forward_mem[i] == FUZZ_CANARY, "a write landed past IDEMIP_FORWARD_BORROW");
@@ -1054,13 +1095,13 @@ static void fuzz_wire(void)
     io->bind_args.ip4_addr = ip4_addr_mem;
     io->bind_args.ip4_reass = ip4_reass_mem;
     io->bind_args.icmp_in = icmp_in_mem;
-    io->bind_args.igmp = igmp_mem;
+    io->bind_args.group.igmp = igmp_mem;
 #endif
 #if IDEMIP_ENABLE_IPV6
     io->bind_args.ip6_addr = ip6_addr_mem;
     io->bind_args.ip6_reass = ip6_reass_mem;
     io->bind_args.icmp6_in = icmp6_in_mem;
-    io->bind_args.mld6 = mld6_mem;
+    io->bind_args.group.mld6 = mld6_mem;
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
     io->bind_args.raw_pcb = raw_mem;
@@ -1155,7 +1196,11 @@ static void fuzz_check(embed_word len)
         FUZZ_CHECK(io->frame > work &&
                        io->frame + IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES <= work + IDEMIP_DISPATCH_BORROW,
                    "a whole datagram is not in the borrow");
-        FUZZ_CHECK(io->ip_off == IDEMIP_ETH_HDR_LEN, "a whole datagram is not behind its Ethernet header");
+        // The only link has row 0. A datagram that came out of a tunnel has another row, and the outer header is ahead
+        // of it.
+        FUZZ_CHECK(io->ip_off == IDEMIP_ETH_HDR_LEN || (io->netif != 0u && io->ip_off > IDEMIP_ETH_HDR_LEN &&
+                                                        io->ip_off < IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES),
+                   "a whole datagram is not behind its Ethernet header");
         len = IDEMIP_ETH_HDR_LEN + IDEMIP_REASS_BYTES;
     }
     if ((io->act & IDEMIP_DISPATCH_ACT_DELIVER) != 0u)
@@ -1365,6 +1410,9 @@ static void fuzz_input(const embed_u8 *data, embed_word size, embed_bool with_ou
 #endif
 #if IDEMIP_RUNS_SIXRD_IF && IDEMIP_NETIF_COUNT > 2u
         fuzz_tunnel_open(work);
+#endif
+#if IDEMIP_RUNS_DSLITE_IF && IDEMIP_NETIF_COUNT > 2u
+        fuzz_b4_open(work);
 #endif
 #if IDEMIP_ENABLE_TCP
         EMBED_CALL(memor.set, MemoriaCfg, .dst = tcp_out_mem, .val = FUZZ_CANARY, .bytes = TCP_OUT_MEM_BYTES);

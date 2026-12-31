@@ -902,8 +902,9 @@ static void querier_records(embed_u8 *work)
             querier_take_record(work, rec + QUERIER_REC_ADDR, rec + head, nsrc, type, IDEMIP_QUERIER_REPORT_NEW);
         }
         // RFC 9776 sec 4.2.11: the Auxiliary Data has units of 32 bits, and nothing in it has a meaning.
-        // Explicit cast narrows the sum, which a word of 16 bits holds for each message of a frame.
-        at = (embed_word)(at + head + sources + ((embed_word)rec[QUERIER_REC_AUX] << 2));
+        at += head;
+        at += sources;
+        at += (embed_word)(rec[QUERIER_REC_AUX] << 2);
         left--;
     }
 }

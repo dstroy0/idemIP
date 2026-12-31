@@ -52,6 +52,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // Each borrow goes back with the pool of the case.
 }
 
 // --- the ring -------------------------------------------------------------------
@@ -368,7 +369,7 @@ void test_one_tick_has_the_work_of_each_table(void)
     {
         tick(g_now + 1000u);
     }
-    TickIo *const ti = IDEMIP_TICK_IO(u.tick);
+    const TickIo *const ti = IDEMIP_TICK_IO(u.tick);
     Tick.wait(u.tick);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, ti->status);
     TEST_ASSERT_NOT_EQUAL_UINT32(0u, ti->until_ms);

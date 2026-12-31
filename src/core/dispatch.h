@@ -31,6 +31,7 @@
 #include "src/ethernet/vlan_defines.h"
 #include "src/icmp/icmp_probe.h"
 #include "src/netif/dma.h"
+#include "src/netif/dslite_if.h"
 #include "src/netif/loopif.h"
 #include "src/netif/netif.h"
 #include "src/netif/sixrd_if.h"
@@ -273,6 +274,9 @@ EMBED_ENUM_BYTE(
      *  (RFC 5969 sec 9.2), its source is one of RFC 4213 sec 3.6, its destination is not of this site, or its IPv4
      *  header has a mark of congestion that the packet cannot have (RFC 6040 sec 4.2). No message goes back. */
     IDEMIP_DISPATCH_DROP_SIXRD,
+    /** ifInDiscards of the tunnel: a datagram that came out of the DS-Lite tunnel, with a mark of congestion that it
+     *  cannot have (RFC 6040 sec 4.2). */
+    IDEMIP_DISPATCH_DROP_DSLITE,
     /** ipSystemStatsInHdrErrors: the options of a datagram for this router are in error (RFC 1812 sec 4.3.3.5), and
      *  ipSystemStatsInDiscards: the rule of forward.h drops the Timestamp option, or the borrow is too short for the
      *  datagram with its time. */
@@ -319,6 +323,22 @@ typedef struct
 } DispatchTcpUnits;
 #endif
 
+#if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+/** @brief The units of the multicast groups, in @ref DispatchBindArgs::group. */
+typedef struct
+{
+#if IDEMIP_ENABLE_IPV4
+    embed_u8 *igmp;
+#endif
+#if IDEMIP_ENABLE_IPV6
+    embed_u8 *mld6;
+#endif
+#if IDEMIP_RUNS_QUERIER
+    embed_u8 *querier;
+#endif
+} DispatchGroupUnits;
+#endif
+
 /**
  * @brief The borrows the receive path calls into, each the caller's own.
  *
@@ -335,12 +355,12 @@ typedef struct
  *                                 places a Destination Address against
  * @var DispatchBindArgs::ip4_reass the RFC 791 sec 3.2 reassembler
  * @var DispatchBindArgs::icmp_in  the RFC 792 receiver
- * @var DispatchBindArgs::igmp     the RFC 9776 and RFC 2236 group table
+ * @var DispatchGroupUnits::igmp     the RFC 9776 and RFC 2236 group table
  * @var DispatchBindArgs::ip6_addr the RFC 4291 sec 2.7.1 solicited-node form, which the destination
  *                                 test builds from each of the interface's own addresses
  * @var DispatchBindArgs::ip6_reass the RFC 8200 sec 4.5 reassembler
  * @var DispatchBindArgs::icmp6_in the RFC 4443 receiver
- * @var DispatchBindArgs::mld6     the RFC 9777 and RFC 2710 group table, which gets each valid Query and each valid
+ * @var DispatchGroupUnits::mld6     the RFC 9777 and RFC 2710 group table, which gets each valid Query and each valid
  *                                  Report of another node
  * @var DispatchBindArgs::raw_pcb  the RFC 1122 sec 3.2 raw bindings
  * @var DispatchBindArgs::icmp_probe the RFC 8335 proxy node, with IDEMIP_ENABLE_ICMP_PROBE. Without it, an Extended
@@ -353,8 +373,8 @@ typedef struct
  * @var DispatchBindArgs::resolver the stub resolver, or null. It gets each datagram to a port of its questions
  * @var DispatchBindArgs::forward  the forwarding path of a router, with IDEMIP_ENABLE_FORWARD. It gets each datagram
  * for another host. Null for a host, which drops such a datagram (RFC 1122 sec 3.2.1.3)
- * @var DispatchBindArgs::querier  the multicast router part of IGMP and MLD (querier.h), or null. It gets each message
- * of the two protocols
+ * @var DispatchGroupUnits::querier  the multicast router part of IGMP and MLD (querier.h), or null. It gets each
+ * message of the two protocols
  * @var DispatchBindArgs::sixrd    the 6rd tunnel (sixrd_if.h), or null. It gets each datagram of protocol 41 to its
  * IPv4 address, and the packet in it then is one that the row of the tunnel took. @ref DispatchIo::netif has that row
  * @var DispatchUdpUnits::pcb  the RFC 768 bindings
@@ -388,15 +408,14 @@ typedef struct
     embed_u8 *ip4_addr;
     embed_u8 *ip4_reass;
     embed_u8 *icmp_in;
-    embed_u8 *igmp;
 #endif
 #if IDEMIP_ENABLE_IPV6
     embed_u8 *ip6_addr;
     embed_u8 *ip6_reass;
     embed_u8 *icmp6_in;
-    embed_u8 *mld6;
 #endif
 #if IDEMIP_ENABLE_IPV4 || IDEMIP_ENABLE_IPV6
+    DispatchGroupUnits group;
     embed_u8 *raw_pcb;
 #if IDEMIP_ENABLE_ICMP_PROBE
     embed_u8 *icmp_probe;
@@ -406,9 +425,6 @@ typedef struct
     embed_u8 *output;
 #if IDEMIP_ENABLE_FORWARD
     embed_u8 *forward;
-#endif
-#if IDEMIP_RUNS_QUERIER
-    embed_u8 *querier;
 #endif
 #if IDEMIP_RUNS_RESOLVER
     embed_u8 *resolver;
@@ -458,6 +474,8 @@ typedef struct
  *                             a DHCP client, each datagram to its port. With null, the caller runs acd and dhcp4
  * @var DispatchIfArgs::ip6_config the IDEMIP_IP6_CONFIG_BORROW of this interface, which takes each IPv6 datagram to the
  *                             port of a DHCPv6 client. With null, the caller runs dhcp6
+ * @var DispatchIfArgs::dslite the DS-Lite tunnel (dslite_if.h) that this interface is, or null. It gets each packet
+ * from its AFTR whose Next Header is 4, and the datagram in it then is one that this interface took
  * @var DispatchIfArgs::no_unreachable no Destination Unreachable goes out on this interface. RFC 4443 sec 3.1: "it is
  *                             recommended that implementations SHOULD allow sending of ICMP destination unreachable
  *                             messages to be disabled, preferably on a per-interface basis." It holds for ICMPv4 too
@@ -477,6 +495,9 @@ typedef struct
 #endif
 #if IDEMIP_RUNS_IP6_CONFIG
     embed_u8 *ip6_config;
+#endif
+#if IDEMIP_RUNS_DSLITE_IF
+    embed_u8 *dslite;
 #endif
     embed_u16 vid;
     embed_bool tagged;

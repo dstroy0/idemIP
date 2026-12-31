@@ -151,6 +151,8 @@ embed_bool idemip_llc_is_snap(const embed_u8 *p)
     return EMBED_CALL(llc_is_snap, EthCtx, .h = p);
 }
 
+// RFC 1042: "all hosts must be able to communicate using the standard (non-trailer) method." The header of IP is right
+// behind this one.
 void idemip_eth_build(embed_u8 *h, const embed_u8 *dst, const embed_u8 *src, embed_u16 type)
 {
     EMBED_CALL(eth_build_hdr, EthCtx, .w = h, .dst = dst, .src = src, .type = type);

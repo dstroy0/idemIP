@@ -230,7 +230,7 @@ static embed_u8 added(embed_u32 dst)
     out()->path4_args = (OutputPath4Args){.dst = dst, .netif = 0xFFu};
     Output.path4(u.output);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OUTPUT_ERR_NONE, out()->error);
-    return out()->label_len;
+    return out()->path.label_len;
 }
 
 // RFC 1108 sec 2.7.3: "the originator can respond by labelling successive packets transmitted to this destination."

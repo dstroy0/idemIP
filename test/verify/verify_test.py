@@ -6,13 +6,20 @@
     python test/verify/verify_test.py
 """
 import collections
+import contextlib
+import io
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import verify  # noqa: E402  the folder goes on the path first
+import units  # noqa: E402  the folder goes on the path first
+import verify  # noqa: E402
+
+ROOT = verify.ROOT
 
 
 class Behavior(unittest.TestCase):
@@ -117,6 +124,92 @@ class Lines(unittest.TestCase):
         names = collections.Counter(by_line.values())
         self.assertGreater(len(names), 1000)
         self.assertGreater(names["idemip_ip4_verify"], 3)
+
+
+class Units(unittest.TestCase):
+    """Two units of one folder, and one of a folder in a folder."""
+
+    PATHS = {"tcp_in": "src/tcp/tcp_in.c", "tcp_out": "src/tcp/tcp_out.c", "lms": "src/crypto/pqc/lms.c", "sha256": "src/sha256.c"}
+
+    def written(self, listings, sources=None, with_ghidra=False):
+        """(what is wrong, the text of each file) of the unit tcp_in."""
+        with tempfile.TemporaryDirectory() as out, contextlib.redirect_stdout(io.StringIO()):
+            wrong = units.write(out, ["tcp_in"], self.PATHS, listings, sources or {}, with_ghidra)
+            folder, texts = os.path.join(out, "units", "tcp_in"), {}
+            for name in os.listdir(folder):
+                if os.path.isfile(os.path.join(folder, name)):
+                    with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                        texts[name] = handle.read()
+        return wrong, texts
+
+    def test_the_tree_has_each_unit_one_time(self):
+        found = units.units_of()
+        self.assertGreater(len(found), 100)
+        self.assertEqual(found["tcp_out"], "src/tcp/tcp_out.c")
+
+    def test_two_units_with_one_name_stop_the_run(self):
+        with tempfile.TemporaryDirectory() as root:
+            for folder in ("a", "b"):
+                os.makedirs(os.path.join(root, "src", folder))
+                with open(os.path.join(root, "src", folder, "one.c"), "w", encoding="utf-8"):
+                    pass
+            self.assertRaises(SystemExit, units.units_of, root)
+
+    def test_a_name_and_a_tag_choose(self):
+        self.assertEqual(units.chosen(["sha256"], ["tcp"], self.PATHS), ["sha256", "tcp_in", "tcp_out"])
+        self.assertEqual(units.chosen(None, ["crypto"], self.PATHS), ["lms"])
+        self.assertEqual(units.chosen(None, ["pqc"], self.PATHS), ["lms"])
+        self.assertEqual(units.chosen(None, None, self.PATHS), sorted(self.PATHS))
+
+    def test_a_name_that_is_no_unit_stops_the_run(self):
+        self.assertRaises(SystemExit, units.chosen, ["tcp"], None, self.PATHS)
+        self.assertRaises(SystemExit, units.chosen, None, ["tcp_in"], self.PATHS)
+
+    def test_the_functions_of_an_image_go_to_their_units(self):
+        owners = units.owners_of({"src/tcp/tcp_in.c": {"take": [], "same": []}, "src/tcp/tcp_out.c": {"send": [], "same": []}}, self.PATHS)
+        found = units.of_image({"take": ["ret"], "send.constprop.0": ["nop", "ret"], "same": ["ret"], "other": ["ret"]}, owners, verify.plain_name)
+        self.assertEqual({one: sorted(rows) for one, rows in found.items()}, {"tcp_in": ["same", "take"], "tcp_out": ["same", "send.constprop.0"]})
+
+    def test_the_table_has_the_count_of_each_build(self):
+        wrong, texts = self.written({"gcc": {"tcp_in": {"take": ["push", "ret"], "small": ["ret"]}}, "clang": {"tcp_in": {"take": ["ret"]}}})
+        self.assertEqual(wrong, [])
+        self.assertEqual(texts["functions.tsv"], "function\tgcc\tclang\nsmall\t1\t\ntake\t2\t1\n")
+        self.assertEqual(texts["gcc.dis"], "small: 1 instructions\n    ret\n\ntake: 2 instructions\n    push\n    ret\n\n")
+
+    def test_a_unit_with_no_machine_code_is_wrong(self):
+        self.assertEqual(self.written({"gcc": {"tcp_in": {}}, "clang": {}})[0], ["tcp_in: no build has machine code of it"])
+
+    def test_a_compiler_that_gives_no_gimple_is_wrong(self):
+        sources = {"gcc": {"src/tcp/tcp_in.c": (__file__, [sys.executable, "-c", "pass", "-o", "x"], ROOT)}}
+        wrong, _ = self.written({"gcc": {"tcp_in": {"take": ["ret"]}}}, sources)
+        self.assertEqual(len(wrong), 1)
+        self.assertIn("tcp_in in gcc: GCC gives no GIMPLE", wrong[0])
+
+    def test_a_run_that_needs_ghidra_and_has_none_stops(self):
+        with mock.patch.object(units, "headless", lambda: None):
+            self.assertRaises(SystemExit, self.written, {"gcc": {"tcp_in": {"take": ["ret"]}}}, None, True)
+
+    def test_an_object_that_ghidra_does_not_read_is_wrong(self):
+        with tempfile.TemporaryDirectory() as out:
+            wrong, counts = units.decompiled(sys.executable, __file__, os.path.join(out, "one"))
+        self.assertIn("Ghidra gives no function", wrong)
+        self.assertEqual(counts, {})
+
+    def test_the_counts_of_ghidra(self):
+        with tempfile.TemporaryDirectory() as out:
+            path = os.path.join(out, "functions.tsv")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("function\tentry\tbytes\tinstructions\tcalls\ntake\t00100000\t9\t3\tsmall\n")
+            self.assertEqual(units.counts_in(path), {"take": 3})
+
+    def test_the_machine_of_an_object(self):
+        with tempfile.TemporaryDirectory() as out:
+            path = os.path.join(out, "one.o")
+            for order, octets, want in ((1, b"\x3e\x00", 62), (2, b"\x00\x16", units.EM_S390)):
+                with open(path, "wb") as handle:
+                    handle.write(b"\x7fELF\x02" + bytes([order]) + bytes(12) + octets)
+                self.assertEqual(units.machine_of(path), want)
+        self.assertEqual(units.machine_of(__file__), 0)
 
 
 if __name__ == "__main__":

@@ -207,7 +207,7 @@ void idemip_sixrd_if_up(embed_u8 *work)
     SixrdIfIo *const io = SIXRD_IO(work);
     SixrdIfCtx *const ctx = SIXRD_CTX(work);
     const SixrdIfUpArgs *const args = &io->up_args;
-    if (!sixrd.valid(&args->domain) || args->site == 0u)
+    if (!sixrd_map.valid(&args->domain) || args->site == 0u)
     {
         sixrd_end(work, args->now_ms);
         return;
@@ -219,7 +219,7 @@ void idemip_sixrd_if_up(embed_u8 *work)
     ctx->domain = args->domain;
     ctx->site = args->site;
     io->site = args->site;
-    io->prefix_len = sixrd.delegated(&ctx->domain, ctx->site, io->prefix);
+    io->prefix_len = sixrd_map.delegated(&ctx->domain, ctx->site, io->prefix);
     sixrd_route(work, ctx->domain.relay, EMBED_TRUE, args->now_ms);
     sixrd_flags(work, EMBED_TRUE);
     sixrd_give(work, 1u, args->lease_s, args->now_ms);
@@ -249,7 +249,7 @@ void idemip_sixrd_if_peer(embed_u8 *work)
     {
         return;
     }
-    io->endpoint = sixrd.endpoint(&ctx->domain, ctx->site, io->peer_args.dst, ctx->cfg.hub);
+    io->endpoint = sixrd_map.endpoint(&ctx->domain, ctx->site, io->peer_args.dst, ctx->cfg.hub);
     io->status = IDEMIP_OK;
 }
 
@@ -270,7 +270,7 @@ void idemip_sixrd_if_take(embed_u8 *work)
     {
         return;
     }
-    io->verdict = sixrd.accepts(&ctx->domain, ctx->site, args->from, args->packet);
+    io->verdict = sixrd_map.accepts(&ctx->domain, ctx->site, args->from, args->packet);
     io->spoofed += (io->verdict == IDEMIP_SIXRD_SPOOFED) ? 1u : 0u;
     io->status = IDEMIP_OK;
 }

@@ -794,8 +794,8 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | No segment goes again before one rto. |  | RFC6298-5-MUST-1 |
 | An ecn echo at one segment holds the next one until the timer. |  | RFC9438-4.6-MUST-5 |
 | A small mss makes no long call. | A peer with an MSS of ten octets and a large window. One call sends IDEMIP_TCP_BURST_SEGS segments, the tick has no wait, and its next step sends the rest. |  |
-| A window goes out over its round trip. | 125 percent of 2000 octets in 200 ms is 12.5 octets in each millisecond, so 100 octets take 8 ms. |  |
-| A slow start has a pace that doubles its window. | Slow start has two times its window in a round trip, so 100 octets take 5 ms. |  |
+| A window goes out over its round trip. | 125 percent of 2000 octets in 200 ms is 12.5 octets in each millisecond, so 100 octets take 8 ms. | RFC9937-6.4-SHOULD-1 |
+| A slow start has a pace that doubles its window. | Slow start has two times its window in a round trip, so 100 octets take 5 ms. | RFC9937-6.4-SHOULD-1 |
 | An idle time gives the credit of one burst. | RFC 9937 sec 6.4 has "pacing transmission bursts after restarting from idle" too. A long idle time gives the credit of one burst, and no more. |  |
 | The override timer sends one paced segment. | The timer that overrides the silly window rule sends one segment, and each segment behind it keeps its pace. A round trip of ten seconds and a window of two segments have 4 seconds between them, which is more than that timer. |  |
 | A round trip of one millisecond holds nothing back. | The clock counts milliseconds. A round trip of 1 ms has more than the queue in one of them, so nothing waits. |  |

@@ -4621,7 +4621,7 @@ void test_an_age_and_a_window_hold_to_32_bits(void)
 // The clock of embed_clock.h at a microsecond, and the millisecond of the same time.
 static embed_u32 clock_at(embed_u8 *w, embed_u32 us)
 {
-    IO(w)->now_ticks = us * (embed_u32)EMBED_CLOCK_TICKS_PER_MICRO;
+    IO(w)->rack_args.now_ticks = us * (embed_u32)EMBED_CLOCK_TICKS_PER_MICRO;
     return us / 1000u;
 }
 
@@ -4767,7 +4767,7 @@ void test_a_segment_that_is_late_by_microseconds_is_not_lost(void)
     TEST_ASSERT_EQUAL_UINT32(10000u, IO(work_a)->ctl.cwnd);
     // A program that stops the reading of its clock leaves the milliseconds, and 21 ms are past the window.
     fast_link(work_a);
-    IO(work_a)->now_ticks = 0u;
+    IO(work_a)->rack_args.now_ticks = 0u;
     rack_ack_at(work_a, 2000u, 1021u);
     TEST_ASSERT_TRUE(SEG_HAS(work_a, 0u, IDEMIP_TCP_RACK_SEG_LOST));
     // One that never arrives is lost when the timer of the window ends.

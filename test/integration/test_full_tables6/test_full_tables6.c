@@ -67,6 +67,7 @@ void setUp(void)
 
 void tearDown(void)
 {
+    // Each borrow goes back with the pool of the case.
 }
 
 static const Units *units(void)
@@ -183,8 +184,10 @@ static void routers_fill(void)
     for (embed_u8 i = 0u; i < IDEMIP_ND6_NUM_ROUTERS; i++)
     {
         advertisement(LIFE_S, 0u);
-        for (embed_u8 k = 0u; k < 2u && prefix_number < IDEMIP_ND6_NUM_PREFIXES; k++)
+        embed_u8 put = 0u;
+        while (put < 2u && prefix_number < IDEMIP_ND6_NUM_PREFIXES)
         {
+            put++;
             Addr6 prefix = {0x20u, 0x01u, 0x0Du, 0xB8u};
             prefix[7] = ++prefix_number;
             option_prefix(prefix, PREFIX_LA, LIFE_S, LIFE_S);

@@ -96,6 +96,9 @@ def dhcp6_seeds():
     yield client(DHCP6, 17, (0, advertise), (8, reply), (8, bytes([10, 0, 0, 0]) + option6(1, DUID) + option6(2, SERVER_DUID)
                                                          + option6(19, b"\5") + option6(11, bytes([3, 1, 0]) + bytes(8) + bytes([2]) + bytes(16))))
     yield client(DHCP6, 1, (0, advertise), (8, dhcp6(7, option6(13, struct.pack("!H", 2) + b"none"))))
+    aftr = b"\4aftr\7example\3com\0"
+    for content in (aftr, aftr + b"\3two\0", aftr[:-1], b"\0\3two\0", b"\xc0\4\0\0", b""):
+        yield client(DHCP6, 33, (0, advertise), (8, dhcp6(7, address, option6(64, content), *rest)))
 
 
 # --- DNS, RFC 1035 sec 4 ---------------------------------------------------------------

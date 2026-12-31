@@ -310,7 +310,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | The message for a datagram that goes no further. | RFC 1812 sec 4.3.3.1, sec 4.3.3.4 and RFC 1191 sec 4: what the source hears of a datagram that goes no further. | RFC791-3.2-MUST-10 RFC1812-5.2.4.3-MUST-4 RFC1812-5.2.7.1-MUST-1 RFC1812-5.2.7.1-SHOULD-1 RFC1812-5.2.7.1-SHOULD-2 RFC1812-5.2.7.1-SHOULD-3 RFC1812-5.2.7.1-SHOULD-4 RFC1812-5.2.7.1-SHOULD-5 RFC1812-5.2.7.1-MUST-3 |
 | A link that is down is no way. | RFC 1812 sec 5.3.12.3: a datagram whose way is an interface that is down gets the message, and goes on when the interface is up. | RFC1812-5.3.12.3-SHOULD-1 |
 | A datagram that a router discards in silence. | RFC 1812 sec 5.3.4, sec 5.3.7, RFC 2644 sec 3 and RFC 3927 sec 7 discard each of these, and none of them has a message. | RFC1812-4.3.2.7-MUST-2 |
-| A long datagram goes in fragments. | RFC 1812 sec 5.2.6 and RFC 791 sec 3.2: a longer datagram goes in fragments. | RFC894-0-MUST-1 RFC1812-4.2.2.7-MUST-1 RFC1812-5.2.6-MUST-1 |
+| A long datagram goes in fragments. | RFC 1812 sec 5.2.6 and RFC 791 sec 3.2: a longer datagram goes in fragments. | RFC894-0-MUST-1 RFC1042-0-MUST-8 RFC1812-4.2.2.7-MUST-1 RFC1812-5.2.6-MUST-1 |
 | A redirect for a host of the same link. | RFC 1812 sec 5.2.7.2: a datagram that goes out by the interface that it came on, to a better gateway of its source. | RFC1812-5.2.7.2-MUST-2 RFC1812-5.2.7.2-MUST-5 |
 | The type of service is in the choice of a route. | RFC 1812 sec 5.2.4.3 rule 3 has the Type of Service of the datagram in the choice of its route, and in the look for the way back to its source. |  |
 | A recorded route has the address of the network. | RFC 1812 sec 5.3.13.5 has the address of this router on the network of the next hop, where the interface has two. |  |
@@ -385,6 +385,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | A source route ends at one host. | The last address of the option is the destination. | RFC1112-6.2-MUST-5 |
 | An address of a connected network goes first. |  | RFC1123-6.1.3.4-SHOULD-1 |
 | A source route goes to its first gateway. | RFC 1122 sec 3.2.1.8 (c): the datagram goes to the first gateway of the route, and the option has the destination last. | RFC791-3.1-MUST-9 RFC1122-3.2.1.8-MUST-5 RFC1122-3.2.1.8-MUST-6 |
+| The longest echo reply is one row. | A request that is longer than a row of the send path gets a reply of one row, with its header, and that goes in fragments. |  |
 | An echo request has its reply on the link. | RFC 1122 sec 3.2.2.6 and RFC 1812 sec 4.3.2.5: the reply goes from the address that the request came to, with the TOS of the request, and the caller has nothing to send. |  |
 | A reply to a link local address goes by its own link. | RFC 3927 sec 3.2: a link-local address means one host on each link, so the reply goes by the link of the request. |  |
 | An echo reply has the options of its request. | RFC 1122 sec 3.2.2.6: the Record Route of the request is in the reply with this host in it, and sec 3.2.1.8 (c) has the reply go back by the source route that the request came by. |  |

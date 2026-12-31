@@ -4,7 +4,7 @@
 """harness.py verify: the library as each compiler builds it, compared, with the machine code of each clause of an RFC.
 
 A clause is a rule for what a host does. The case that shows it runs the build of one compiler. This tool reads the build of
-each compiler, and it has four parts:
+each compiler, and it has five parts:
 
   behavior  The two fuzz harnesses replay the same inputs in each build. Each one writes each frame that the library sends,
             and each status, verdict and answer. The text of each build must be the text of the first one.
@@ -17,12 +17,17 @@ each compiler, and it has four parts:
             instruction of its caller, with the line of the caller. The IR ahead of each optimization then says that this
             configuration has the function, and who calls it, and that caller must have code. An instruction must have a source.
   audit     For each function that carries a clause: the text of its clauses, its IR, and its instructions in each build.
+  units     For each unit of src/: its functions with their instructions in each build, the last GIMPLE of GCC, and what Ghidra
+            makes of its object. test/verify/units.py has it.
 
 With LTO, the linker makes the machine code, and it drops or renames each function that nobody outside the program names. So
 this tool links the library into an image of its own, with a table of symbols that it writes: each symbol that the objects of
 the build with no LTO define. The image must then define each of them, and the parts above read that image.
 
-    python test/verify/verify.py OUT BUILD BUILD...
+    python test/verify/verify.py OUT BUILD BUILD... [--module UNIT] [--tag FOLDER]
+
+With a unit or a tag, ir, code, audit and units read those units alone. behavior reads the whole library, because a harness
+runs the stack as one program.
 
 A build can be for another target. CMake then has the emulator that runs its harnesses, and behavior and code read it too.
 
@@ -49,15 +54,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "dev_env"))
 
+sys.path.insert(0, HERE)
+
 import rfc  # noqa: E402  the folder of the tools goes on the path first
 import tracecode  # noqa: E402
 import tracematrix  # noqa: E402
+import units  # noqa: E402
 
 REPLAYS = (("fuzz_replay", ("fuzz_corpus", "fuzz_mutated")), ("message_replay", ("message_corpus",)))
 # An input is a file name of about 100 octets, and one command line has 2 MiB of room.
 AT_ONCE = 2000
 OLDER = "-older"
-PARTS = ["behavior", "ir", "code"]
+PARTS = ["behavior", "ir", "code", "units"]
 # The two flags let the IR hold the order that the code generator breaks a tie by, and let the second step run the code
 # generator alone. The step goes by way of bitcode, and a person reads the text of the same module.
 TO_IR = ["-c", "-emit-llvm", "-Xclang", "-emit-llvm-uselists"]
@@ -216,11 +224,11 @@ def image_of(build, table, out):
     return image, ["%s: the image does not define %s" % (name_of(build), name) for name in left]
 
 
-def objects_of(build, images):
-    """(source, object) of each file of src/, or the one image of an LTO build."""
+def objects_of(build, images, paths=None):
+    """(source, object) of each file of src/, or of the ones in @p paths, or the one image of an LTO build."""
     if build in images:
         return [("image", images[build])]
-    return [(source, path) for source, path, _, _ in commands(build)]
+    return [(source, path) for source, path, _, _ in commands(build) if paths is None or source in paths]
 
 
 def without_places(line):
@@ -291,13 +299,14 @@ def ir_of_source(row, folder, objdump):
         return wrong, len(one), source, handle.read(), front_end(first.stdout.decode("utf-8", "replace"))
 
 
-def ir(build, out, objdump):
+def ir(build, out, objdump, paths=None):
     """(the functions whose instructions the IR does not give, the IR of each source, what the front end says of them)."""
     folder = os.path.join(out, "ir" + group_of(build))
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     with concurrent.futures.ProcessPoolExecutor(os.cpu_count() or 2) as pool:
-        done = list(pool.map(functools.partial(ir_of_source, folder=folder, objdump=objdump), commands(build)))
+        rows = [row for row in commands(build) if paths is None or row[0] in paths]
+        done = list(pool.map(functools.partial(ir_of_source, folder=folder, objdump=objdump), rows))
     problems = [wrong for one in done for wrong in one[0]]
     defined, users = set(), collections.defaultdict(set)
     for one in done:
@@ -379,15 +388,15 @@ def ir_function(text, name):
 # ---------------------------------------------------------------------------
 
 
-def functions_by_line():
-    """(path, line) of src/ to the function that has the line."""
+def functions_by_line(paths=None):
+    """(path, line) of src/, or of the files in @p paths, to the function that has the line."""
     out = {}
     for folder, _, names in os.walk(os.path.join(ROOT, "src")):
         for name in names:
             path = os.path.join(folder, name)
-            for item in tracecode.items(rfc.read(path)):
+            place = os.path.relpath(path, ROOT).replace(os.sep, "/")
+            for item in tracecode.items(rfc.read(path)) if paths is None or place in paths else ():
                 if item.kind == "function":
-                    place = os.path.relpath(path, ROOT).replace(os.sep, "/")
                     out.update({(place, line): item.name for line in range(item.first, item.last + 1)})
     return out
 
@@ -413,18 +422,16 @@ def attributed(objdump, path, by_line):
             yield function, symbol, without_places(line)
 
 
-def plain_name(symbol):
-    """The function with no mark of a copy that the compiler made."""
-    return re.sub(r"\.(?:constprop|isra|part|cold|llvm)(?:\.\d+)?", "", symbol)
+plain_name = units.without_copy
 
 
-def code(build, images, by_line, objdump):
+def code(build, images, by_line, objdump, paths=None):
     """The instructions of each function of src/, each with the symbol that holds it, and the ones with no source.
 
     A compiler can move an instruction to where two lines meet, and it then has no line. It is of the function that holds it.
     """
     own, found, lost = set(by_line.values()), collections.defaultdict(list), []
-    for source, path in objects_of(build, images):
+    for source, path in objects_of(build, images, paths):
         for function, symbol, instruction in attributed(objdump, path, by_line):
             holder = plain_name(symbol)
             if function is None and holder in own:
@@ -441,12 +448,12 @@ def code(build, images, by_line, objdump):
 # ---------------------------------------------------------------------------
 
 
-def clauses_of(matrix):
-    """(clause, its text, the functions that carry it) of each clause with linked code."""
+def clauses_of(matrix, own):
+    """(clause, its text, the functions that carry it) of each clause with linked code in the functions @p own."""
     out = []
     for ident, row in sorted(matrix.rows.items()):
         items = matrix.tree.executes(row.code) if row.code else ()
-        names = sorted({item.rpartition(":")[2] for item in items})
+        names = sorted({item.rpartition(":")[2] for item in items} & own)
         if names:
             out.append((ident, row.clause.text, names))
     return out
@@ -533,7 +540,7 @@ def group_of(build):
     return OLDER if name_of(build).endswith(OLDER) else ""
 
 
-def group_checked(mine, parts, seeds, out, objdump):
+def group_checked(mine, parts, seeds, out, objdump, paths):
     """(what is wrong, the image of each LTO build, the IR of each source, what the front end says) of one group."""
     problems, images, from_ir, texts, front = [], {}, [], {}, (set(), {})
     plain = [build for build in mine if not is_lto(build)]
@@ -547,7 +554,7 @@ def group_checked(mine, parts, seeds, out, objdump):
             images[build] = image
     for build in clang if set(parts) & {"ir", "code"} else []:
         if build in plain:
-            wrong, texts, front = ir(build, out, objdump)
+            wrong, texts, front = ir(build, out, objdump, paths)
             problems += wrong
         elif build in images and "ir" in parts:
             problems += ir_of_image(build, images[build], objdump)
@@ -560,28 +567,53 @@ def group_checked(mine, parts, seeds, out, objdump):
     return problems, images, texts, front
 
 
+def units_checked(builds, images, out, objdump, picked, every, with_ghidra):
+    """The files of each unit, from the objects of each build and from the image of each LTO build."""
+    listings, sources, owners = {}, {}, collections.defaultdict(dict)
+    names = {every[one] for one in picked}
+    for build in sorted(builds, key=is_lto):
+        if not is_lto(build):
+            rows = [row for row in commands(build) if row[0] in names]
+            with concurrent.futures.ProcessPoolExecutor(os.cpu_count() or 2) as pool:
+                found = dict(zip([row[0] for row in rows], pool.map(functools.partial(listing, objdump), [row[1] for row in rows])))
+            listings[name_of(build)] = {one: found.get(every[one], {}) for one in picked}
+            sources[name_of(build)] = {row[0]: (row[1], row[2], row[3]) for row in rows}
+            owners[group_of(build)] = owners[group_of(build)] or units.owners_of(found, every)
+        elif build in images:
+            listings[name_of(build)] = units.of_image(listing(objdump, images[build]), owners[group_of(build)], plain_name)
+    return units.write(out, picked, every, {name_of(one): listings[name_of(one)] for one in builds if name_of(one) in listings}, sources, with_ghidra)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("out")
     ap.add_argument("build", nargs="+")
     ap.add_argument("--part", action="append", choices=PARTS, help="this part alone, for a person who looks for a fault")
     ap.add_argument("--seeds", action="store_true", help="leave the mutated inputs out")
+    ap.add_argument("--module", action="append", metavar="UNIT", help="this unit of src/ alone, any number of times")
+    ap.add_argument("--tag", action="append", metavar="FOLDER", help="the units of this folder of src/ alone, any number of times")
+    ap.add_argument("--no-ghidra", action="store_true", help="with a unit or a tag: leave Ghidra out")
     args = ap.parse_args()
     parts = args.part or PARTS
+    named = bool(args.module or args.tag)
+    every = units.units_of()
+    picked = units.chosen(args.module, args.tag, every)
+    paths = {every[one] for one in picked} if named else None
     builds = [os.path.abspath(one) for one in args.build]
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
     objdump, problems, texts, front, images = objdump_name(), [], {}, {}, {}
     for group in sorted({group_of(build) for build in builds}):
-        wrong, more, texts[group], front[group] = group_checked([one for one in builds if group_of(one) == group], parts, args.seeds, out, objdump)
+        wrong, more, texts[group], front[group] = group_checked([one for one in builds if group_of(one) == group], parts, args.seeds, out, objdump, paths)
         problems += wrong
         images.update(more)
     if "code" in parts:
         matrix = tracematrix.Matrix(tracematrix.read_corpus(), tracematrix.read_tree(), tracematrix.read_register(rfc.read(tracematrix.REGISTER)))
-        clauses, found, by_line = clauses_of(matrix), {}, functions_by_line()
+        found, by_line = {}, functions_by_line(paths)
+        clauses = clauses_of(matrix, set(by_line.values()))
         there = [one for one in builds if one in images or not is_lto(one)]
         with concurrent.futures.ProcessPoolExecutor(min(len(there), os.cpu_count() or 2)) as pool:
-            ends = [pool.submit(code, build, images, by_line, objdump) for build in there]
+            ends = [pool.submit(code, build, images, by_line, objdump, paths) for build in there]
             for build, end in zip(there, ends):
                 found[name_of(build)], lost = end.result()
                 problems += ["%s: %s" % (name_of(build), one) for one in lost]
@@ -592,6 +624,8 @@ def main():
         print("code      %d clauses in %d functions, %d with no code" % (len(clauses), count, len(absent)))
         for build, functions in found.items():
             print("          %-15s %7d instructions" % (build, sum(len(rows) for rows in functions.values())))
+    if "units" in parts:
+        problems += units_checked(builds, images, out, objdump, picked, every, named and not args.no_ghidra)
     with open(os.path.join(out, "problems.txt"), "w", encoding="utf-8") as handle:
         handle.write("".join(one + "\n" for one in problems))
     for one in problems[:60]:

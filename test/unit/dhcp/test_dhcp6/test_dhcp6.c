@@ -2929,6 +2929,80 @@ void test_the_search_list_is_read_out_of_the_message(void)
     TEST_ASSERT_EQUAL_UINT16(0u, IDEMIP_DHCP6_IO(work_b)->search_len);
 }
 
+// RFC 6334 sec 3 has the example "aftr.example.com.", of 18 octets, and the conditions of a good option. A client that
+// is no B4 element neither asks for the option nor reads it.
+//
+// RFC 6334 sec 5: "A client that supports the B4 functionality of DS-Lite (defined in [RFC6333]) and conforms to this
+// specification MUST include OPTION_AFTR_NAME on its OPTION_ORO."
+// RFC 6334 sec 5: "If the client receives the AFTR-Name option, it MUST verify the option contents as described in
+// Section 3."
+// RFC 6334 sec 5: "If the B4 system receives more than one AFTR-Name option, it MUST use only the first instance of
+// that option." RFC 6334 sec 5: "If the AFTR-Name option contains more than one FQDN, as distinguished by the presence
+// of multiple root labels, the B4 system MUST use only the first FQDN listed in the configuration."
+// RFC 6334 sec 3: "The AFTR-Name option SHOULD NOT appear in any DHCPv6 messages other than the following: Solicit,
+// Advertise, Request, Renew, Rebind, Information-Request, and Reply." The client asks for it, and it sends no name.
+void test_the_name_of_the_aftr_is_read_out_of_the_message(void)
+{
+#if IDEMIP_RUNS_DSLITE
+    static const embed_u8 name[] = {4u,  'a', 'f', 't', 'r', 7u, 'e', 'x', 'a', 'm', 'p', 'l',
+                                    'e', 3u,  'c', 'o', 'm', 0u, 3u,  't', 'w', 'o', 0u};
+    static const embed_u8 shortest[] = {2u, 'a', 'b', 0u};
+    static const embed_u8 root[] = {0u, 3u, 't', 'w', 'o', 0u};
+    static const embed_u8 pointer[] = {0xC0u, 0x04u, 0u, 0u};
+    const struct
+    {
+        const embed_u8 *octets;
+        embed_u16 len;
+        embed_u8 got;
+    } list[] = {{name, 18u, 18u},
+                {name, EMBED_SIZEOF(name), 18u},
+                {name, 17u, 0u},
+                {shortest, 4u, 4u},
+                {shortest + 1u, 3u, 0u},
+                {root, EMBED_SIZEOF(root), 0u},
+                {pointer, EMBED_SIZEOF(pointer), 0u}};
+    for (unsigned on = 0u; on < 2u; on++)
+    {
+        IdemIpDhcp6Cfg cfg = g_cfg_b;
+        cfg.dslite = (embed_bool)(on != 0u);
+        IDEMIP_DHCP6_IO(work_b)->bind_args.cfg = &cfg;
+        for (embed_word i = 0u; i < EMBED_SIZEOF(list) / EMBED_SIZEOF(list[0]); i++)
+        {
+            arm_start(work_b, &cfg, 0x00112233u);
+            build(work_b);
+            embed_u16 l = 0u;
+            const embed_u8 *const codes = out_opt(IDEMIP_DHCP6_OPT_ORO, &l);
+            embed_bool asks = EMBED_FALSE;
+            for (embed_u16 k = 0u; k < l; k = (embed_u16)(k + 2u))
+            {
+                asks = (embed_bool)(asks || rd16(codes + k) == 64u);
+            }
+            TEST_ASSERT_EQUAL_INT(on, asks);
+            TEST_ASSERT_NULL(out_opt(IDEMIP_DHCP6_OPT_AFTR_NAME, &l));
+            msg_begin((embed_u8)IDEMIP_DHCP6_REPLY, 0x00112233u);
+            msg_clientid(&cfg);
+            msg_serverid(g_sduid, (embed_u16)EMBED_SIZEOF(g_sduid));
+            embed_u8 *const at = msg_opt(IDEMIP_DHCP6_OPT_AFTR_NAME, list[i].len);
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = at, .src = list[i].octets, .bytes = list[i].len);
+            // A second option has a good name, and it does not count.
+            EMBED_CALL(memor.cpy, MemoriaCfg, .dst = msg_opt(IDEMIP_DHCP6_OPT_AFTR_NAME, 4u), .src = shortest,
+                       .bytes = 4u);
+            feed(work_b);
+            const Dhcp6Io *const io = IDEMIP_DHCP6_IO(work_b);
+            const embed_u8 want = (on != 0u) ? list[i].got : 0u;
+            TEST_ASSERT_EQUAL_INT(IDEMIP_OK, io->status);
+            TEST_ASSERT_EQUAL_UINT8(want, io->aftr_len);
+            TEST_ASSERT_EQUAL_PTR((want != 0u) ? at : EMBED_NULL, io->aftr);
+        }
+    }
+    // The next message that is refused has none.
+    feed(work_b);
+    TEST_ASSERT_NULL(IDEMIP_DHCP6_IO(work_b)->aftr);
+#else
+    TEST_IGNORE_MESSAGE("the build has no DS-Lite");
+#endif
+}
+
 // RFC 3646 sec 3: an option-len that is not a multiple of 16 carries no whole address.
 void test_a_dns_servers_option_of_a_ragged_length_is_ignored(void)
 {

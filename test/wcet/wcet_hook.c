@@ -58,7 +58,7 @@ static embed_u32 g_each_in[ENTRIES_MAX];
 static embed_bool g_nested;
 static embed_bool g_timed[NESTED_MAX];
 static embed_u32 g_entry[NESTED_MAX];
-static double g_begin[NESTED_MAX];
+static embed_u64 g_begin[NESTED_MAX];
 
 // One octet for each entry, which wrap.py writes: 1 for an entry of a unit, whose one operand is the borrow.
 extern const embed_u8 wcet_is_unit[];
@@ -116,7 +116,7 @@ void wcet_enter(embed_u32 entry, void *back)
     if (g_timed[at])
     {
         g_entry[at] = entry;
-        g_begin[at] = idemip_os_monotonic_seconds();
+        g_begin[at] = idemip_os_monotonic_ns();
     }
 }
 
@@ -125,8 +125,8 @@ void *wcet_leave(void)
     const embed_u32 at = g_depth - 1u;
     if (g_timed[at])
     {
-        const double ns = (idemip_os_monotonic_seconds() - g_begin[at]) * 1e9;
-        g_calls[g_count].ns = (ns < 4294967295.0) ? (embed_u32)(ns + 0.5) : 0xFFFFFFFFu;
+        const embed_u64 ns = idemip_os_monotonic_ns() - g_begin[at];
+        g_calls[g_count].ns = (ns < 0xFFFFFFFFu) ? (embed_u32)ns : 0xFFFFFFFFu;
         g_calls[g_count].entry = (embed_u16)g_entry[at];
         g_calls[g_count].in_case = (embed_u16)g_case;
         g_count++;

@@ -318,7 +318,9 @@ static embed_u32 ip6(const embed_u8 *ip, embed_u32 len)
             break;
         }
     }
-    const embed_u32 found = look(WIRE_IP6_ROUTING, routing) | hop;
+    embed_u32 found = look(WIRE_IP6_ROUTING, routing) | hop;
+    // A datagram of IPv4 in this packet has the same rules as one on a link.
+    found |= (next == 4u && !part && at <= end) ? ip4(ip + at, end - at) : 0u;
     return found | ((part || at > end)
                         ? 0u
                         : above(next, ip + at, end - at, (embed_u8)((ip[1] >> 4) & 3u), (embed_bool)(ip[24] == 0xFFu)));

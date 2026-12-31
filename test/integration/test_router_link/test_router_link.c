@@ -62,7 +62,7 @@ static void bind_receive_path(embed_bool router)
 #if IDEMIP_ENABLE_IPV6
     seen()->bind_args.ip6_addr = g_ip6_addr;
     seen()->bind_args.icmp6_in = g_icmp6;
-    seen()->bind_args.mld6 = r.mld6;
+    seen()->bind_args.group.mld6 = r.mld6;
 #endif
     Dispatch.bind(g_dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
@@ -1613,8 +1613,8 @@ static void multicast_router(void)
     IDEMIP_FORWARD_IO(r.forward)->bind_args.querier = g_querier;
     Forward.bind(r.forward);
     bind_receive_path(EMBED_TRUE);
-    seen()->bind_args.querier = g_querier;
-    seen()->bind_args.igmp = g_igmp;
+    seen()->bind_args.group.querier = g_querier;
+    seen()->bind_args.group.igmp = g_igmp;
     Dispatch.bind(g_dispatch);
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, seen()->status);
     for (embed_u8 i = 0u; i < 2u; i++)
@@ -1942,8 +1942,10 @@ void test_the_wait_of_a_tick_has_the_next_query(void)
     TickIo *const ti = IDEMIP_TICK_IO(g_tick);
     embed_u32 least = IDEMIP_TIMEOUT_FOREVER;
     embed_bool equal = EMBED_FALSE;
-    for (unsigned i = 0u; i < 40u && !equal; i++)
+    unsigned turns = 0u;
+    while (turns < 40u && !equal)
     {
+        turns++;
         ti->open_args = (TickOpenArgs){.now_ms = g_now};
         Tick.wait(g_tick);
         IDEMIP_QUERIER_IO(g_querier)->tick_args.now_ms = g_now;
@@ -2108,7 +2110,7 @@ void test_a_query_of_another_router(void)
 #if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
     static const embed_u8 all4[IDEMIP_MAC_LEN] = {0x01u, 0u, 0x5Eu, 0u, 0u, 1u};
     multicast_router();
-    QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
+    const QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
     igmp_from(1u, (embed_u8)IDEMIP_IGMP_TYPE_REPORT_V2, 0u, 0u);
     unsigned from = r_logged;
     query_from(R4_HOST0, GROUP4, 10u, 12u, 9u);
@@ -2375,6 +2377,8 @@ void test_a_router_that_is_a_member_has_the_group_too(void)
         before = r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS);
         arrive(0u, packet, 72u);
         TEST_ASSERT_EQUAL_UINT(1u, copies(from, 1u, g_mac6));
+        // RFC 4293 counts there what this node is not the destination of, and it is a member of the group.
+        TEST_ASSERT_EQUAL_UINT32(before, r_count(IDEMIP_STAT_IP6_IN_FORW_DATAGRAMS));
     }
     // The wait of the tick has the timers of the router part.
     g_now += 1u;
@@ -2389,6 +2393,23 @@ void test_a_router_that_is_a_member_has_the_group_too(void)
     TEST_IGNORE_MESSAGE("the build has no multicast router");
 #endif
 }
+
+#if IDEMIP_RUNS_QUERIER && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6
+// The three parts of the router other than the one of @p version on the first link are off.
+static void one_part_alone(embed_u8 version)
+{
+    for (embed_u8 part = 0u; part < 4u; part++)
+    {
+        const embed_u8 of = ((part & 1u) != 0u) ? 6u : 4u;
+        if (part > 1u || of != version)
+        {
+            IDEMIP_QUERIER_IO(g_querier)->if_args =
+                (QuerierIfArgs){.now_ms = g_now, .netif = (embed_u8)(part >> 1), .ip_version = of};
+            Querier.if_set(g_querier);
+        }
+    }
+}
+#endif
 
 // Each form of a Query, over both protocols. The timer of the other querier tells what the router read.
 void test_each_form_of_a_query(void)
@@ -2426,16 +2447,7 @@ void test_each_form_of_a_query(void)
             setUp();
             multicast_router();
             QuerierIo *const q = IDEMIP_QUERIER_IO(g_querier);
-            // The other three parts are off, so the wait has the timers of this one alone.
-            for (embed_u8 part = 0u; part < 4u; part++)
-            {
-                const embed_u8 of = ((part & 1u) != 0u) ? 6u : 4u;
-                if (part > 1u || of != version)
-                {
-                    q->if_args = (QuerierIfArgs){.now_ms = g_now, .netif = (embed_u8)(part >> 1), .ip_version = of};
-                    Querier.if_set(g_querier);
-                }
-            }
+            one_part_alone(version); // the wait has the timers of this one alone
             embed_u8 m[64] = {six ? (embed_u8)IDEMIP_ICMP6_MLD_QUERY : (embed_u8)IDEMIP_IGMP_TYPE_QUERY};
             m[tail] = forms[i].qrv;
             m[tail + 1u] = forms[i].qqic;

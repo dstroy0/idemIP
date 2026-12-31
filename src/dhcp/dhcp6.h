@@ -91,6 +91,7 @@ EMBED_BEGIN_DECLS
 #define IDEMIP_DHCP6_OPT_IAPREFIX 26u      ///< sec 21.22, a prefix with its two lifetimes
 #define IDEMIP_DHCP6_OPT_INFO_REFRESH 32u  ///< sec 21.23, seconds, Information-request only
 #define IDEMIP_DHCP6_OPT_NTP_SERVER 56u    ///< RFC 5908 sec 4, one time source per instance
+#define IDEMIP_DHCP6_OPT_AFTR_NAME 64u     ///< RFC 6334 sec 3, the name of the AFTR of DS-Lite
 #define IDEMIP_DHCP6_OPT_PD_EXCLUDE 67u    ///< RFC 6603 sec 4.2, the prefix not to assign downstream
 #define IDEMIP_DHCP6_OPT_SOL_MAX_RT 82u    ///< sec 21.24, seconds
 #define IDEMIP_DHCP6_OPT_INF_MAX_RT 83u    ///< sec 21.25, seconds
@@ -275,6 +276,9 @@ EMBED_ENUM_BYTE(IdemIpDhcp6State,
  *                                   18.2.11), and says so in its messages. It takes one with the authentication of
  *                                   sec 20.4 alone. Bind refuses it for an anonymous client, and in a build with
  *                                   IDEMIP_ENABLE_DHCP6_RECONFIGURE at 0
+ * @var IdemIpDhcp6Cfg::dslite       this node is a B4 element of DS-Lite at this interface, so the client asks for the
+ *                                   name of the AFTR (RFC 6334 sec 5). A zeroed member is off, and the client then
+ *                                   ignores the option. With IDEMIP_RUNS_DSLITE at 0, bind refuses it
  * @var IdemIpDhcp6Cfg::anonymous    the RFC 7844 sec 4 anonymity profile. sec 4.3: with a random link-layer address
  *                                   the client "MUST use DUID format number 3", the DUID-LL of the address that the
  *                                   interface has now. With a fixed one, give a new DUID-LLT of random octets for
@@ -300,6 +304,7 @@ typedef struct
     embed_bool prefix_only;
     embed_bool anonymous;
     embed_bool reconfigure;
+    embed_bool dslite;
 } IdemIpDhcp6Cfg;
 
 /** @brief The DUID types that RFC 7844 sec 4.3 takes: RFC 9915 sec 11.2 and sec 11.4. */
@@ -438,6 +443,9 @@ typedef struct
  * @var Dhcp6Io::search       the names of the RFC 3646 sec 4 search list, in the caller's message octets, or null. Each
  * is whole and in the form of RFC 1035 sec 3.1, as IdemIpRaCfg::search takes them
  * @var Dhcp6Io::search_len   the octets of them
+ * @var Dhcp6Io::aftr         the name of the AFTR of DS-Lite, in the caller's message octets, or null. It is one whole
+ *                            name in the form of RFC 1035 sec 3.1
+ * @var Dhcp6Io::aftr_len     the octets of it, its root among them
  * @var Dhcp6Io::ntp          the RFC 5908 time sources, one for each valid instance of option 56
  * @var Dhcp6Io::ntp_count    sources in @ref Dhcp6Io::ntp, at most IDEMIP_DHCP6_NTP_MAX
  * @var Dhcp6Io::configured   the last input took the configuration of a Reply, so @ref Dhcp6Io::dns,
@@ -482,6 +490,10 @@ typedef struct
     const embed_u8 *search;
     Dhcp6NtpSource ntp[IDEMIP_DHCP6_NTP_MAX];
     embed_u16 search_len;
+#if IDEMIP_RUNS_DSLITE
+    const embed_u8 *aftr;
+    embed_u8 aftr_len;
+#endif
     embed_u8 dns_count;
     embed_u8 ntp_count;
     embed_bool configured;

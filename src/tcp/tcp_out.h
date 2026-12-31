@@ -257,6 +257,9 @@ typedef struct
  * @var TcpOutRackArgs::dsack       rack_ack: tcp_in reported IDEMIP_TCP_IN_ACT_DSACK
  * @var TcpOutRackArgs::dupack      rack_ack: the ACK is a duplicate acknowledgment that carries no SACK
  *                                  option, sec 7.4.2's "DupAck without any SACK option"
+ * @var TcpOutRackArgs::now_ticks   the reading of the clock that embed_clock.h selects, in its ticks, at the time of
+ * the millisecond count that a call takes. No call writes it. RFC 8985 sec 4 needs a time that is finer than a quarter
+ * of the round trip, and the two readings together give it. A program that leaves it at zero has the milliseconds alone
  */
 typedef struct
 {
@@ -265,6 +268,7 @@ typedef struct
     embed_u32 tsecr;
     embed_u32 dsack_left;
     embed_u32 dsack_right;
+    embed_u32 now_ticks;
     embed_bool ts;
     embed_bool dsack;
     embed_bool dupack;
@@ -567,10 +571,6 @@ typedef struct
  * @var TcpOutIo::status     what the call reports: OK, BUSY, or ERR
  * @var TcpOutIo::reply      what an ack or a rst asks the caller to send
  * @var TcpOutIo::res        what the call decided
- * @var TcpOutIo::now_ticks  the reading of the clock that embed_clock.h selects, in its ticks, at the time of the
- *                           millisecond count that a call takes. No call writes it. RFC 8985 sec 4 needs a time that is
- *                           finer than a quarter of the round trip, and the two readings together give it. A program
- *                           that leaves it at zero has the milliseconds alone.
  * @var TcpOutIo::pcb        tick: the TCB that it worked on
  * @var TcpOutIo::events     tick: the IDEMIP_TCP_OUT_EV_ bits, what the application hears of that TCB
  */
@@ -596,7 +596,6 @@ typedef struct
 
     IdemIpStatus status;
     embed_u32 until_ms;
-    embed_u32 now_ticks;
     TcpOutReply reply;
     TcpOutResult res;
     embed_u16 pcb;

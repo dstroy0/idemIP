@@ -546,7 +546,7 @@ static inline void receive_path_up(const Units *u)
                                        .vlan = u->link.vlan,
                                        .ip6_addr = u->ip6_addr,
                                        .icmp6_in = u->icmp6_in,
-                                       .mld6 = u->mld,
+                                       .group.mld6 = u->mld,
                                        .raw_pcb = u->raw,
                                        .output = u->output};
 #if IDEMIP_RUNS_RESOLVER

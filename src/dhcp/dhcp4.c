@@ -708,7 +708,7 @@ static void dhcp4_report_sixrd(Dhcp4Io *io, const Dhcp4Opts *o)
         (o->sixrd_len < IDEMIP_SIXRD_DHCP4_OPTION_MIN)
             ? 0u
             : (embed_u8)(IDEMIP_SIXRD_DHCP4_OPTION_MIN + ((o->sixrd_len - IDEMIP_SIXRD_DHCP4_OPTION_MIN) & 3u));
-    io->sixrd_given = (embed_bool)(o->cfg->sixrd && sixrd.option(io->sixrd_option, len, &io->sixrd));
+    io->sixrd_given = (embed_bool)(o->cfg->sixrd && sixrd_map.option(io->sixrd_option, len, &io->sixrd));
 }
 #endif
 

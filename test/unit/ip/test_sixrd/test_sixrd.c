@@ -48,7 +48,7 @@ static const embed_u8 *packet(const embed_u8 *src, const embed_u8 *dst)
 // An address of the site whose router has @p site.
 static void address_of(embed_u32 site, embed_u8 *out)
 {
-    (void)sixrd.delegated(&g_example, site, out);
+    (void)sixrd_map.delegated(&g_example, site, out);
     out[15] = 1u;
 }
 
@@ -58,10 +58,10 @@ static void address_of(embed_u32 site, embed_u8 *out)
 void test_the_example_of_the_rfc(void)
 {
     embed_u8 out[IDEMIP_IP6_ADDR_LEN];
-    TEST_ASSERT_TRUE(sixrd.valid(&g_example));
-    TEST_ASSERT_EQUAL_UINT8(56u, sixrd.delegated(&g_example, SITE, out));
+    TEST_ASSERT_TRUE(sixrd_map.valid(&g_example));
+    TEST_ASSERT_EQUAL_UINT8(56u, sixrd_map.delegated(&g_example, SITE, out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_site_prefix, out, IDEMIP_IP6_ADDR_LEN);
-    TEST_ASSERT_EQUAL_UINT8(56u, sixrd.delegated(&g_example, RELAY, out));
+    TEST_ASSERT_EQUAL_UINT8(56u, sixrd_map.delegated(&g_example, RELAY, out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_relay_prefix, out, IDEMIP_IP6_ADDR_LEN);
 }
 
@@ -79,7 +79,7 @@ void test_the_bits_of_the_address_are_behind_each_prefix(void)
             }
             embed_u8 out[IDEMIP_IP6_ADDR_LEN];
             const unsigned whole = (unsigned)len + 32u - mask;
-            TEST_ASSERT_EQUAL_UINT8(whole, sixrd.delegated(&domain, SITE, out));
+            TEST_ASSERT_EQUAL_UINT8(whole, sixrd_map.delegated(&domain, SITE, out));
             for (unsigned bit = 0u; bit < 128u; bit++)
             {
                 const unsigned got = (out[bit / 8u] >> (7u - (bit % 8u))) & 1u;
@@ -88,7 +88,7 @@ void test_the_bits_of_the_address_are_behind_each_prefix(void)
                 TEST_ASSERT_EQUAL_UINT((bit < len) ? of_prefix : of_site, got);
             }
             // The way back: a destination in that prefix has the same IPv4 address.
-            TEST_ASSERT_EQUAL_HEX32(SITE, sixrd.endpoint(&domain, SITE, out, EMBED_FALSE));
+            TEST_ASSERT_EQUAL_HEX32(SITE, sixrd_map.endpoint(&domain, SITE, out, EMBED_FALSE));
         }
     }
 }
@@ -101,9 +101,9 @@ void test_the_end_of_the_tunnel_for_a_destination(void)
 {
     embed_u8 dst[IDEMIP_IP6_ADDR_LEN];
     address_of(OTHER, dst);
-    TEST_ASSERT_EQUAL_HEX32(OTHER, sixrd.endpoint(&g_example, SITE, dst, EMBED_FALSE));
-    TEST_ASSERT_EQUAL_HEX32(RELAY, sixrd.endpoint(&g_example, SITE, dst, EMBED_TRUE));
-    TEST_ASSERT_EQUAL_HEX32(RELAY, sixrd.endpoint(&g_example, SITE, g_outside, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_HEX32(OTHER, sixrd_map.endpoint(&g_example, SITE, dst, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_HEX32(RELAY, sixrd_map.endpoint(&g_example, SITE, dst, EMBED_TRUE));
+    TEST_ASSERT_EQUAL_HEX32(RELAY, sixrd_map.endpoint(&g_example, SITE, g_outside, EMBED_FALSE));
 }
 
 // RFC 5969 sec 9.2: "If the two source addresses do not match, the packet MUST be dropped and a counter incremented to
@@ -115,10 +115,10 @@ void test_the_two_source_addresses_of_a_packet_agree(void)
     embed_u8 mine[IDEMIP_IP6_ADDR_LEN];
     address_of(OTHER, src);
     address_of(SITE, mine);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd.accepts(&g_example, SITE, OTHER, packet(src, mine)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_SPOOFED, sixrd.accepts(&g_example, SITE, OTHER + 1u, packet(src, mine)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_SPOOFED, sixrd.accepts(&g_example, SITE, OTHER, packet(g_outside, mine)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd.accepts(&g_example, SITE, RELAY, packet(g_outside, mine)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd_map.accepts(&g_example, SITE, OTHER, packet(src, mine)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_SPOOFED, sixrd_map.accepts(&g_example, SITE, OTHER + 1u, packet(src, mine)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_SPOOFED, sixrd_map.accepts(&g_example, SITE, OTHER, packet(g_outside, mine)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd_map.accepts(&g_example, SITE, RELAY, packet(g_outside, mine)));
 }
 
 // RFC 5969 sec 9.2: "By default, the CE router MUST drop packets received on the 6rd virtual interface (i.e., after
@@ -127,11 +127,12 @@ void test_a_packet_for_another_site_does_not_go_on(void)
 {
     embed_u8 dst[IDEMIP_IP6_ADDR_LEN];
     address_of(OTHER, dst);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_ELSEWHERE, sixrd.accepts(&g_example, SITE, RELAY, packet(g_outside, dst)));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_ELSEWHERE, sixrd.accepts(&g_example, SITE, RELAY, packet(g_outside, g_outside)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_ELSEWHERE, sixrd_map.accepts(&g_example, SITE, RELAY, packet(g_outside, dst)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_ELSEWHERE,
+                          sixrd_map.accepts(&g_example, SITE, RELAY, packet(g_outside, g_outside)));
     // Positive control: the same packet for this site goes on.
     address_of(SITE, dst);
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd.accepts(&g_example, SITE, RELAY, packet(g_outside, dst)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd_map.accepts(&g_example, SITE, RELAY, packet(g_outside, dst)));
 }
 
 // RFC 4213 sec 3.6: "After the decapsulation, the node MUST silently discard a packet with an invalid IPv6 source
@@ -150,9 +151,9 @@ void test_a_source_address_that_is_never_valid(void)
     address_of(SITE, mine);
     for (unsigned i = 0u; i < 4u; i++)
     {
-        TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_SOURCE, sixrd.accepts(&g_example, SITE, RELAY, packet(bad[i], mine)));
+        TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_SOURCE, sixrd_map.accepts(&g_example, SITE, RELAY, packet(bad[i], mine)));
     }
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd.accepts(&g_example, SITE, RELAY, packet(unspecified, mine)));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_OK, sixrd_map.accepts(&g_example, SITE, RELAY, packet(unspecified, mine)));
 }
 
 // RFC 5969 sec 7.1.1: "the sum of (32 - IPv4MaskLen) + 6rdPrefixLen MUST be less than or equal to 128." and "Any value
@@ -162,25 +163,25 @@ void test_the_bounds_of_a_domain(void)
     SixrdDomain domain = g_example;
     domain.mask_len = 0u;
     domain.prefix_len = 96u;
-    TEST_ASSERT_TRUE(sixrd.valid(&domain)); // 96 and 32 are 128
+    TEST_ASSERT_TRUE(sixrd_map.valid(&domain)); // 96 and 32 are 128
     domain.prefix_len = 97u;
-    TEST_ASSERT_FALSE(sixrd.valid(&domain));
+    TEST_ASSERT_FALSE(sixrd_map.valid(&domain));
     domain.prefix_len = 128u;
     domain.mask_len = 32u;
-    TEST_ASSERT_TRUE(sixrd.valid(&domain));
+    TEST_ASSERT_TRUE(sixrd_map.valid(&domain));
     domain.mask_len = 33u;
-    TEST_ASSERT_FALSE(sixrd.valid(&domain));
+    TEST_ASSERT_FALSE(sixrd_map.valid(&domain));
     domain = g_example;
     domain.relay = 0u;
-    TEST_ASSERT_FALSE(sixrd.valid(&domain));
+    TEST_ASSERT_FALSE(sixrd_map.valid(&domain));
     embed_u8 out[IDEMIP_IP6_ADDR_LEN];
-    TEST_ASSERT_EQUAL_UINT8(0u, sixrd.delegated(&domain, SITE, out));
+    TEST_ASSERT_EQUAL_UINT8(0u, sixrd_map.delegated(&domain, SITE, out));
     // A prefix of 200 bits is in no address, so nothing goes and nothing comes.
     domain = g_example;
     domain.prefix_len = 200u;
     address_of(SITE, out);
-    TEST_ASSERT_EQUAL_HEX32(0u, sixrd.endpoint(&domain, SITE, out, EMBED_FALSE));
-    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_ELSEWHERE, sixrd.accepts(&domain, SITE, RELAY, packet(g_outside, out)));
+    TEST_ASSERT_EQUAL_HEX32(0u, sixrd_map.endpoint(&domain, SITE, out, EMBED_FALSE));
+    TEST_ASSERT_EQUAL_INT(IDEMIP_SIXRD_ELSEWHERE, sixrd_map.accepts(&domain, SITE, RELAY, packet(g_outside, out)));
 }
 
 // RFC 5969 sec 7.1.1: "The bits in the prefix after the 6rdPrefixlen number of bits are reserved and MUST be
@@ -190,21 +191,21 @@ void test_the_option_of_dhcpv4(void)
 {
     embed_u8 content[26] = {8u, 32u, 0x20u, 0x01u, 0x0Du, 0xB8u, 0xFFu, [18] = 10u, 0u, 0u, 1u, 10u, 0u, 0u, 2u};
     SixrdDomain got = {.mask_len = 99u};
-    TEST_ASSERT_TRUE(sixrd.option(content, IDEMIP_SIXRD_DHCP4_OPTION_MIN, &got));
+    TEST_ASSERT_TRUE(sixrd_map.option(content, IDEMIP_SIXRD_DHCP4_OPTION_MIN, &got));
     TEST_ASSERT_EQUAL_HEX32(RELAY, got.relay);
     TEST_ASSERT_EQUAL_UINT8(8u, got.mask_len);
     TEST_ASSERT_EQUAL_UINT8(32u, got.prefix_len);
     embed_u8 out[IDEMIP_IP6_ADDR_LEN];
-    TEST_ASSERT_EQUAL_UINT8(56u, sixrd.delegated(&got, SITE, out));
+    TEST_ASSERT_EQUAL_UINT8(56u, sixrd_map.delegated(&got, SITE, out));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(g_site_prefix, out, IDEMIP_IP6_ADDR_LEN);
     // More than one relay: the first one counts.
-    TEST_ASSERT_TRUE(sixrd.option(content, 26u, &got));
+    TEST_ASSERT_TRUE(sixrd_map.option(content, 26u, &got));
     TEST_ASSERT_EQUAL_HEX32(RELAY, got.relay);
     // A length that is short or has a part of an address, and a mask that is not valid, change nothing.
     got.relay = 7u;
-    TEST_ASSERT_FALSE(sixrd.option(content, 21u, &got));
-    TEST_ASSERT_FALSE(sixrd.option(content, 24u, &got));
+    TEST_ASSERT_FALSE(sixrd_map.option(content, 21u, &got));
+    TEST_ASSERT_FALSE(sixrd_map.option(content, 24u, &got));
     content[0] = 33u;
-    TEST_ASSERT_FALSE(sixrd.option(content, IDEMIP_SIXRD_DHCP4_OPTION_MIN, &got));
+    TEST_ASSERT_FALSE(sixrd_map.option(content, IDEMIP_SIXRD_DHCP4_OPTION_MIN, &got));
     TEST_ASSERT_EQUAL_HEX32(7u, got.relay);
 }

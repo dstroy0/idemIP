@@ -1657,6 +1657,49 @@ static embed_word echo_in(embed_u32 src, const embed_u8 *options, embed_word opt
     return datagram_in(src, IDEMIP_IP4_PROTO_ICMP, options, options_len, message, EMBED_SIZEOF(message));
 }
 
+// A request that is longer than a row of the send path gets a reply of one row, with its header, and that goes in
+// fragments.
+void test_the_longest_echo_reply_is_one_row(void)
+{
+    static embed_u8 frame[IDEMIP_ETH_HDR_LEN + IDEMIP_OUTPUT_BYTES + 40u];
+    static embed_u8 out[IDEMIP_OUTPUT_BYTES + 40u];
+    const embed_word asked = IDEMIP_OUTPUT_BYTES - IDEMIP_IPV4_HDR_LEN + 8u;
+    embed_u8 *const ip = frame + IDEMIP_ETH_HDR_LEN;
+    embed_u8 *const message = ip + IDEMIP_IPV4_HDR_LEN;
+    (void)receiver_up();
+    learn(PEER0, g_peer_mac, 0u);
+    mmgr_buf_zero(frame, EMBED_SIZEOF(frame));
+    idemip_eth_build(frame, g_mac[0], g_peer_mac, (embed_u16)IDEMIP_ETHERTYPE_IPV4);
+    const IdemIpIp4Fields fields = {.total_len = (embed_u16)(IDEMIP_IPV4_HDR_LEN + asked),
+                                    .id = 1u,
+                                    .ttl = 64u,
+                                    .proto = IDEMIP_IP4_PROTO_ICMP,
+                                    .src = PEER0,
+                                    .dst = IP0};
+    idemip_ip4_build(ip, &fields);
+    message[0] = IDEMIP_ICMP_ECHO;
+    EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = message + 2, .val = idemip_cksum(message, asked),
+               .width = MMGR_ENDIAN_16);
+    IDEMIP_DISPATCH_IO(dispatch_mem)->input_args =
+        (DispatchInputArgs){.frame = frame,
+                            .len = IDEMIP_ETH_HDR_LEN + IDEMIP_IPV4_HDR_LEN + asked,
+                            .out = out,
+                            .out_cap = EMBED_SIZEOF(out),
+                            .now_ms = NOW,
+                            .rand = 7u,
+                            .desc = IDEMIP_DISPATCH_DESC_NONE,
+                            .netif = 0u};
+    Dispatch.input(dispatch_mem);
+    embed_word sent = 0u;
+    TEST_ASSERT_NOT_EQUAL_UINT(0u, g_logged);
+    for (unsigned i = 0u; i < g_logged; i++)
+    {
+        sent += idemip_ip4_total_len(sent_ip(i));
+        sent -= idemip_ip4_hdr_len(sent_ip(i));
+    }
+    TEST_ASSERT_EQUAL_UINT(IDEMIP_OUTPUT_BYTES - IDEMIP_IPV4_HDR_LEN, sent);
+}
+
 // RFC 1122 sec 3.2.2.6 and RFC 1812 sec 4.3.2.5: the reply goes from the address that the request came to, with the TOS
 // of the request, and the caller has nothing to send.
 void test_an_echo_request_has_its_reply_on_the_link(void)
@@ -1742,7 +1785,7 @@ void test_an_echo_reply_has_the_options_of_its_request(void)
     TEST_ASSERT_EQUAL_HEX32(0x80000000u | NOW, (embed_u32)EMBED_CALL(magna_extremitas.rd, EndianCfg,
                                                                      .src = sent_ip(1u) + 24, .width = MMGR_ENDIAN_32));
     // The longest request with options has all of its octets in the reply.
-    static embed_u8 message[IDEMIP_OUTPUT_BYTES - 32u];
+    static embed_u8 message[1500u - 32u];
     mmgr_buf_zero(message, EMBED_SIZEOF(message));
     message[0] = IDEMIP_ICMP_ECHO;
     message[EMBED_SIZEOF(message) - 1u] = 0xC3u;
@@ -1751,8 +1794,8 @@ void test_an_echo_reply_has_the_options_of_its_request(void)
     receive(datagram_in(PEER0, IDEMIP_IP4_PROTO_ICMP, record, EMBED_SIZEOF(record), message, EMBED_SIZEOF(message)),
             NOW);
     TEST_ASSERT_EQUAL_UINT(3u, g_logged);
-    TEST_ASSERT_EQUAL_UINT16(IDEMIP_OUTPUT_BYTES, idemip_ip4_total_len(sent_ip(2u)));
-    TEST_ASSERT_EQUAL_HEX8(0xC3u, sent_ip(2u)[IDEMIP_OUTPUT_BYTES - 1u]);
+    TEST_ASSERT_EQUAL_UINT16(1500u, idemip_ip4_total_len(sent_ip(2u)));
+    TEST_ASSERT_EQUAL_HEX8(0xC3u, sent_ip(2u)[1500u - 1u]);
     // Options of a caller and options of a request that are more than 40 octets together: the ones of the caller go.
     static const embed_u8 own[4] = {IDEMIP_IP4_OPT_RA, 4u, 0u, 0u};
     static const embed_u8 longest[40] = {IDEMIP_IP4_OPT_RR, 39u, 4u};
@@ -1761,11 +1804,11 @@ void test_an_echo_reply_has_the_options_of_its_request(void)
                                   .options = own,
                                   .request = g_in + IDEMIP_ETH_HDR_LEN,
                                   .dst = PEER0,
-                                  .payload_len = IDEMIP_OUTPUT_BYTES - 24u,
+                                  .payload_len = 1500u - 24u,
                                   .options_len = EMBED_SIZEOF(own),
                                   .netif = IDEMIP_OUTPUT_NETIF_ANY};
     TEST_ASSERT_EQUAL_INT(IDEMIP_OK, send_args(&args));
-    expect_frame(3u, 0u, g_peer_mac, IP0, PEER0, IDEMIP_OUTPUT_BYTES - 24u);
+    expect_frame(3u, 0u, g_peer_mac, IP0, PEER0, 1500u - 24u);
     TEST_ASSERT_EQUAL_UINT8(24u, idemip_ip4_hdr_len(sent_ip(3u)));
 #endif
 #if IDEMIP_ENABLE_IP4_SOURCE_ROUTE
@@ -2890,7 +2933,7 @@ void test_a_member_gets_a_copy_of_its_own_datagram(void)
     io()->bind_args.igmp = igmp_mem;
     Output.bind(work);
     tick_up();
-    IDEMIP_DISPATCH_IO(dispatch_mem)->bind_args.igmp = igmp_mem;
+    IDEMIP_DISPATCH_IO(dispatch_mem)->bind_args.group.igmp = igmp_mem;
     Dispatch.bind(dispatch_mem);
     const DispatchIo *const di = IDEMIP_DISPATCH_IO(dispatch_mem);
     TickIo *const ti = IDEMIP_TICK_IO(tick_mem);

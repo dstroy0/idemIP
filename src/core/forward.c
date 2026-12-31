@@ -177,6 +177,35 @@ static Ip4PathArgs forward_ask4(embed_u8 *work, embed_u32 dst)
                          .on = args->netif};
 }
 
+// The MTU of a way that is the DS-Lite tunnel, which the path to the AFTR has. A datagram that came out of the tunnel
+// does not go back into it, so it has no way.
+//
+// RFC 2473 sec 7.2: "if in the original IPv4 packet header the Don't Fragment - DF - bit flag is SET, the entry-point
+// node discards the packet and returns an ICMP message."
+static void forward_tunnel4(embed_u8 *work, ForwardWay4 *way)
+{
+#if IDEMIP_RUNS_DSLITE_IF
+    if (way->path.netif == IDEMIP_PATH_NETIF_ANY ||
+        (forward_netif(work, way->path.netif, way->dst)->flags & (embed_u16)IDEMIP_NETIF_FLAG_TUNNEL) == 0u)
+    {
+        return;
+    }
+    OutputIo *const out = IDEMIP_OUTPUT_IO(FORWARD_CTX(work)->units.output);
+    out->now_ms = FORWARD_IO(work)->input_args.now_ms;
+    out->if_args.index = way->path.netif;
+    Output.mtu_dslite(FORWARD_CTX(work)->units.output);
+    if (out->status != IDEMIP_OK || way->path.netif == FORWARD_IO(work)->input_args.netif)
+    {
+        way->path = (Ip4Path){.netif = (embed_u8)IDEMIP_PATH_NETIF_ANY};
+        return;
+    }
+    way->path.mtu = (out->path.mtu < way->path.mtu) ? out->path.mtu : way->path.mtu;
+#else
+    (void)work;
+    (void)way;
+#endif
+}
+
 // RFC 1812 sec 5.2.4: the route of the next address of the datagram. sec 5.2.4.1 has the next host of a source route as
 // that address, and a step to this router itself is one that the copy takes at once. An interface that does not forward
 // is no way out, and neither is one below the 68 octets of RFC 791.
@@ -200,6 +229,7 @@ static void forward_route4(embed_u8 *work, ForwardWay4 *way)
     {
         way->path = (Ip4Path){.netif = (embed_u8)IDEMIP_PATH_NETIF_ANY};
     }
+    forward_tunnel4(work, way);
 }
 
 // RFC 1812 sec 5.3.8, for an interface that has the check on.
@@ -383,6 +413,7 @@ static void forward_discard4(embed_u8 *work, const Ip4ForwardIo *decision)
 // RFC 6864 sec 4.3: "IPv4 datagram transit devices MUST NOT clear the DF bit."
 //
 // RFC 894: "Gateway implementations MUST be prepared to accept full-length packets and fragment them if necessary."
+// RFC 1042: "Gateway implementations must be prepared to accept full-length packets and fragment them when necessary."
 static void forward_ip4(embed_u8 *work)
 {
     ForwardIo *const io = FORWARD_IO(work);

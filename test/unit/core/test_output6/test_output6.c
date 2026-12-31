@@ -1510,7 +1510,7 @@ static DispatchIo *receiver_up(void)
                                        .vlan = vlan_mem,
                                        .ip6_addr = ip6_addr_mem,
                                        .icmp6_in = icmp6_in_mem,
-                                       .mld6 = mld_mem,
+                                       .group.mld6 = mld_mem,
                                        .raw_pcb = raw_mem,
                                        .output = work};
 #if IDEMIP_ENABLE_ICMP_PROBE

@@ -299,7 +299,7 @@ static const char *pattern_name(unsigned p)
 // The twenty points one entry is measured at: four distributions by five densities.
 #define POINTS 20u
 
-static double g_best[POINTS];
+static embed_u64 g_best[POINTS];
 
 // Rounds on the OUTSIDE, points on the inside, each point keeping its own least round.
 //
@@ -312,7 +312,7 @@ static double g_best[POINTS];
     {                                                                                                                  \
         for (unsigned k_ = 0; k_ < POINTS; k_++)                                                                       \
         {                                                                                                              \
-            g_best[k_] = 1e30;                                                                                         \
+            g_best[k_] = (embed_u64) - 1;                                                                              \
         }                                                                                                              \
         for (unsigned round_ = 0; round_ < BENCH_REPEATS; round_++)                                                    \
         {                                                                                                              \
@@ -326,7 +326,7 @@ static double g_best[POINTS];
                     BENCH_CLOBBER();                                                                                   \
                     RUN();                                                                                             \
                 }                                                                                                      \
-                const double cy_ = (double)(bench_cycles() - c0_) / (double)ITERS;                                     \
+                const embed_u64 cy_ = bench_each(bench_cycles() - c0_, ITERS);                                         \
                 if (cy_ < g_best[k_])                                                                                  \
                 {                                                                                                      \
                     g_best[k_] = cy_;                                                                                  \
@@ -335,13 +335,13 @@ static double g_best[POINTS];
         }                                                                                                              \
         for (unsigned k_ = 0; k_ < POINTS; k_++)                                                                       \
         {                                                                                                              \
-            const double ns_ = g_best[k_] / bench_cycles_per_s() * 1e9;                                                \
+            const embed_u64 ns_ = bench_ns(g_best[k_]);                                                                \
             (void)IDEMIP_OS_PRINT(IDEMIP_OS_OUT,                                                                       \
                                   TEXT_SPEC(TEXT_LIT(UNIT "," ENTRY ","), MMGR_U32, TEXT_LIT(","), MMGR_STR,           \
-                                            TEXT_LIT(","), TEXT_FIX(2u), TEXT_LIT(","), TEXT_FIX(2u), TEXT_LIT(","),   \
-                                            TEXT_FIX(4u), TEXT_LIT("\n")),                                             \
-                                  MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(pattern_name(k_ / 5u)), MMGR_VFIX(g_best[k_]), \
-                                  MMGR_VFIX(ns_), MMGR_VFIX(ns_ / 1000.0));                                            \
+                                            TEXT_LIT(","), BENCH_COST, TEXT_LIT(","), BENCH_COST, TEXT_LIT(","),       \
+                                            BENCH_COST, TEXT_LIT("\n")),                                               \
+                                  MMGR_VU32((k_ % 5u) * 25u), MMGR_VSTR(pattern_name(k_ / 5u)),                        \
+                                  BENCH_VCOST(g_best[k_]), BENCH_VCOST(ns_), BENCH_VCOST(ns_ / 1000u));                \
         }                                                                                                              \
     } while (0)
 

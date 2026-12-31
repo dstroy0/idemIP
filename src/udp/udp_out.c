@@ -242,7 +242,7 @@ static embed_u16 udp_out_path(embed_u8 *work)
         Output.path4(ctx->units.output);
 #if IDEMIP_ENABLE_IP4_SECURITY
         // Explicit cast narrows the sum of the two lengths, which is 28 at most
-        header = (embed_u16)(header + out->label_len);
+        header = (embed_u16)(header + out->path.label_len);
 #endif
         EMBED_CALL(magna_extremitas.wr, EndianCfg, .dst = to->src, .val = out->path.src, .width = MMGR_ENDIAN_32);
     }

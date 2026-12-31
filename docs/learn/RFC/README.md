@@ -100,6 +100,7 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [2464](rfc2464.txt) | Transmission of IPv6 Packets over Ethernet Networks |
 | [2465](rfc2465.txt) | Management Information Base for IP Version 6: Textual Conventions and General Group |
 | [2466](rfc2466.txt) | Management Information Base for IP Version 6: ICMPv6 Group |
+| [2473](rfc2473.txt) | Generic Packet Tunneling in IPv6 Specification |
 | [2474](rfc2474.txt) | Definition of the Differentiated Services Field (DS Field) in the IPv4 and IPv6 Headers |
 | [2526](rfc2526.txt) | Reserved IPv6 Subnet Anycast Addresses |
 | [2578](rfc2578.txt) | Structure of Management Information Version 2 (SMIv2) |
@@ -205,6 +206,8 @@ raises it to obey RFC 1812, and then `ip4_forward_options` has the three setting
 | [6275](rfc6275.txt) | Mobility Support in IPv6 |
 | [6298](rfc6298.txt) | Computing TCP's Retransmission Timer |
 | [6325](rfc6325.txt) | Routing Bridges (RBridges): Base Protocol Specification |
+| [6333](rfc6333.txt) | Dual-Stack Lite Broadband Deployments Following IPv4 Exhaustion |
+| [6334](rfc6334.txt) | Dynamic Host Configuration Protocol for IPv6 (DHCPv6) Option for Dual-Stack Lite |
 | [6335](rfc6335.txt) | Internet Assigned Numbers Authority (IANA) Procedures for the Management of the Service Name and Transport Protocol Port Number Registry |
 | [6437](rfc6437.txt) | IPv6 Flow Label Specification |
 | [6528](rfc6528.txt) | Defending against Sequence Number Attacks |

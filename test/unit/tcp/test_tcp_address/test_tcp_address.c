@@ -145,9 +145,9 @@ void setUp(void)
                                          .netif = netif_mem,
                                          .vlan = vlan_mem,
                                          .ip4_addr = ip4_addr_mem,
-                                         .igmp = igmp_mem,
+                                         .group.igmp = igmp_mem,
                                          .ip6_addr = ip6_addr_mem,
-                                         .mld6 = mld6_mem,
+                                         .group.mld6 = mld6_mem,
                                          .tcp.pcb = tcp_pcb_mem,
                                          .tcp.in = tcp_in_mem,
                                          .tcp.isn = tcp_isn_mem};

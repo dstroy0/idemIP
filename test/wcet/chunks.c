@@ -45,7 +45,7 @@ static embed_u8 g_out[CHUNK_MAX];
 static embed_u8 g_counter[16];
 static const embed_u8 g_key[32] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
 static volatile embed_u32 g_sum;
-static double g_least[CHUNKS];
+static embed_u64 g_least[CHUNKS]; // in steps of the counter
 
 // The counter of the processor, after each instruction ahead of it and before each one behind it.
 static embed_u64 cycles(void)
@@ -56,17 +56,25 @@ static embed_u64 cycles(void)
     return now;
 }
 
-// The nanoseconds of one step of the counter, over a tenth of a second of the monotonic clock.
-static double step_ns(void)
+// The nanoseconds of @p steps steps of the counter. The first call measures the counter over a tenth of a second.
+static embed_u32 ns_of(embed_u64 steps)
 {
-    const double begin = idemip_os_monotonic_seconds();
-    const embed_u64 first = cycles();
-    double now = begin;
-    while (now - begin < 0.1)
+    static embed_u64 span_ns = 0u;
+    static embed_u64 span_steps = 1u;
+    if (span_ns == 0u)
     {
-        now = idemip_os_monotonic_seconds();
+        const embed_u64 begin = idemip_os_monotonic_ns();
+        const embed_u64 first = cycles();
+        embed_u64 now = begin;
+        while (now - begin < 100000000u)
+        {
+            now = idemip_os_monotonic_ns();
+        }
+        span_ns = now - begin;
+        span_steps = cycles() - first;
     }
-    return ((now - begin) * 1e9) / (double)(cycles() - first);
+    // Explicit cast narrows the time of one chunk, which is far below four seconds.
+    return (embed_u32)(((steps * span_ns) + (span_steps / 2u)) / span_steps);
 }
 
 static void nothing(void)
@@ -224,8 +232,7 @@ int main(void)
     static const char variable[32] = "IDEMIP_WCET_CHUNKS";
     char file[512];
     embed_word len = 0u;
-    double clock_ns = 0.0;
-    const double step = step_ns();
+    embed_u64 idle = 0u; // the steps of the clock and of a call alone
     if (idemip_os_variable(variable, file, EMBED_SIZEOF(file)) <= 0)
     {
         return 2;
@@ -245,12 +252,12 @@ int main(void)
                 const embed_u8 *const at = g_text + ((embed_word)i * stream->octets);
                 const embed_u64 begin = cycles();
                 stream->take(at);
-                const double ns = (double)(cycles() - begin) * step;
-                g_least[i] = (pass == 0u || ns < g_least[i]) ? ns : g_least[i];
+                const embed_u64 took = cycles() - begin;
+                g_least[i] = (pass == 0u || took < g_least[i]) ? took : g_least[i];
             }
         }
-        double least = g_least[0];
-        double most = g_least[0];
+        embed_u64 least = g_least[0];
+        embed_u64 most = g_least[0];
         for (embed_u32 i = 1u; i < CHUNKS; i++)
         {
             least = (g_least[i] < least) ? g_least[i] : least;
@@ -258,7 +265,7 @@ int main(void)
         }
         if (row == 0u)
         {
-            clock_ns = least;
+            idle = least;
             continue;
         }
         const embed_word name = EMBED_CALL(cellul.len, CatenaFinitaCfg, .src = stream->name, .cap = 40u);
@@ -266,8 +273,8 @@ int main(void)
         len += name;
         text[len++] = ' ';
         len += put_number(text + len, stream->octets, ' ');
-        len += put_number(text + len, (embed_u32)((least > clock_ns) ? (least - clock_ns + 0.5) : 0.0), ' ');
-        len += put_number(text + len, (embed_u32)(most - least + 0.5), '\n');
+        len += put_number(text + len, ns_of((least > idle) ? least - idle : 0u), ' ');
+        len += put_number(text + len, ns_of(most - least), '\n');
     }
     const IdemIpOsHandle out = idemip_os_open(file, IDEMIP_OS_WRITE);
     if (out < 0 || idemip_os_file_write(out, text, (embed_u32)len) != (embed_i32)len)

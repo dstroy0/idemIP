@@ -22,8 +22,8 @@
 /** @brief A number of 64 bits in base 16, with @p digits_ digits or more. */
 #define TEXT_HEX(digits_) {MMGR_FK_HEX, (digits_), 0u, EMBED_NULL}
 
-/** @brief A double with @p decimals_ digits after its point. */
-#define TEXT_FIX(decimals_) {MMGR_FK_FIX, (decimals_), 0u, EMBED_NULL}
+/** @brief A number of 32 bits in base 10, with @p digits_ digits or more. */
+#define TEXT_DIGITS(digits_) {MMGR_FK_DEC, (digits_), 0u, EMBED_NULL}
 
 /** @brief The fields of one line, with the field that ends them. */
 #define TEXT_SPEC(...) ((const mmgr_field[]){__VA_ARGS__, MMGR_END})

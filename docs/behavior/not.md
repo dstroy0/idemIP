@@ -21,7 +21,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | Udp_options takes the CRC32c polynomial from it, and the library has no iSCSI. | `absent:iscsi` | `iscsi_login` | RFC 7143 |
 | The library has no SCTP. | `absent:sctp` | `sctp_input` | RFC 9260 RFC4821-10.2-SHOULD-1 RFC4821-10.2-SHOULD-2 RFC8899-6.2-SHOULD-1 and 8 more |
 | Permute.c has the Feistel structure of FF1 with SHA-256 as its round function, which gives an unpredictable number and no confidential text. It is no mode of this document, and no comment says that it is. | `test_permute.test_the_places_match_the_independent_model` | `test_permute.test_each_value_has_its_own_place` | RFC SP800-38G |
-| The library is a stub resolver and has no name server. | `absent:authorit(y\|ative)_(answer\|zone)\|dns_server_(input\|answer)` | `dns_server_answer` | RFC1034-4 RFC1034-6 RFC1035-6 |
+| The library is a stub resolver and has no name server. | `absent:authorit(y\|ative)_(answer\|zone)\|dns_server_(input\|answer)` | `dns_server_answer` | RFC1034-4 RFC1034-6 RFC1035-6 RFC6333-4.2-SHOULD-5 and 1 more |
 | The library is a stub resolver and has no master file. | `absent:master_file\|zone_file` | `dns_master_file_read` | RFC1035-5 |
 | The application stack is above this library. | `absent:(^\|_)(http\|mqtt\|ftp\|smtp\|tls\|ssh\|telnet)_(connect\|session\|server\|request\|login\|handshake)` | `http_request` | RFC1123-2 RFC1123-3 RFC1123-4 RFC1123-5 and 3 more |
 | The library has no BOOTP relay agent. | `absent:bootp_relay\|dhcp4_relay` | `bootp_relay` | RFC1542-4 |
@@ -31,7 +31,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | A routing protocol is above this library, and gives its routes to the routing table. | `absent:(^\|_)(ospf\|ripng\|rip2\|bgp\|isis\|eigrp\|babel)(_\|$)` | `ospf_input` | RFC1812-7 |
 | The SNMP agent is above this library, and reads the counters of stats. | `absent:snmp_(input\|agent\|get\|set\|trap)` | `snmp_agent` | RFC1812-8 |
 | The operator interface of a router is above this library. | `absent:(^\|_)(cli\|telnet\|console)_` | `cli_input` | RFC1812-10 |
-| The library has no DHCP server. | `absent:dhcp(4\|6)?s_\|dhcp\w*_server_(input\|lease\|offer\|bind)\|dhcp(4\|6)?_server$` | `dhcp4_server_offer` | RFC2131-4.3 RFC4702-4 RFC9915-18.3 RFC9915-13.1-MUST-1 and 67 more |
+| The library has no DHCP server. | `absent:dhcp(4\|6)?s_\|dhcp\w*_server_(input\|lease\|offer\|bind)\|dhcp(4\|6)?_server$` | `dhcp4_server_offer` | RFC2131-4.3 RFC4702-4 RFC9915-18.3 RFC9915-13.1-MUST-1 and 69 more |
 | The library has the option for Forcerenew alone, as RFC 6704 uses it. | `test_dhcp4.test_a_forcerenew_with_no_nonce_held_is_discarded` | `test_dhcp4.test_the_nonce_follows_the_server_that_gave_it` | RFC3118-4 RFC3118-5 |
 | The library has no SEND, and takes the Nonce option alone from this document. | `absent:(^\|_)cga(_\|$)\|send_rsa\|secure_nd` | `cga_verify` | RFC3971-5.1 RFC3971-5.2 RFC3971-6 RFC3971-7 and 34 more |
 | The library has no routing bridge, and takes the VLAN tag alone from this document. | `absent:trill\|rbridge` | `trill_input` | RFC6325-2 RFC6325-3 RFC6325-4.2 RFC6325-4.3 and 7 more |
@@ -202,7 +202,6 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The library has the Kinds 172 and 174 alone. | `absent:accecn\w*exp\|ACC_ECN_EXP` | `TCP_OPT_ACCECN_EXPERIMENT` | RFC9768-7-SHOULD-1 |
 | The library has no PPP interface. | `absent:(^\|_)ppp(oe)?(_\|$)` | `ppp_input` | RFC7084-4.2-MUST-9 RFC7084-4.2-MUST-10 |
 | The library has no dynamic routing protocol. | `absent:(^\|_)(ospf\|ripng\|rip2\|bgp\|isis\|eigrp\|babel)(_\|$)` | `ospf_input` | RFC7084-4.2-MUST-24 |
-| The library has no DS-Lite tunnel. | `absent:ds_?lite\|softwire` | `dslite_encap` | RFC7084-4.4.2-MUST-1 RFC7084-4.4.2-MUST-2 RFC7084-4.4.2-MUST-3 RFC7084-4.4.2-SHOULD-2 and 1 more |
 | The receiver keeps each octet that it reported until the application takes it, so it discards no reported data. | `test_tcp_link.test_a_link_that_loses` | `test_tcp_send.test_an_ack_has_the_blocks_above_a_hole` | RFC2018-8-MUST-1 RFC2018-8-MUST-2 RFC2018-8-MUST-3 |
 | The client sends no Authentication option. | `test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address` | `test_wire_audit.test_the_audit_catches_an_option_of_dhcpv6_that_is_not_sent` | RFC9915-20.2-MUST-1 |
 | A server sends the value, and the library has no DHCP server. | `absent:dhcp(4\|6)?s_\|dhcp\w*_server_(input\|lease\|offer\|bind)` | `dhcp6_server_offer` | RFC9915-20.3-MUST-1 RFC9915-20.3-MUST-5 |
@@ -242,7 +241,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The library has no Authentication header. | `absent:(^\|_)ah_(in\|out\|input\|output\|icv)\|auth_header` | `ip6_auth_header` | RFC8200-4.2-MUST-4 |
 | The library processes no Routing header that names a next node. | `absent:routing_header_(run\|step\|next)\|srh_` | `ip6_srh_next` | RFC8200-4.4-MUST-3 |
 | The library sends no Routing header in IPv6. | `test_ip6_config_link.test_a_router_with_the_m_flag_gives_an_address` | `test_wire_audit.test_the_audit_catches_a_routing_header` | RFC8200-8.4-MUST-1 |
-| The library has no DHCPv4 server. | `absent:dhcp4?s_\|dhcp4?_server_(input\|lease\|offer\|bind)\|dhcp4?_server$` | `dhcp4_server_offer` | RFC4702-2.1-SHOULD-1 RFC4702-2.1-SHOULD-2 RFC4702-2.1-MUST-2 RFC4702-2.1-SHOULD-5 and 28 more |
+| The library has no DHCPv4 server. | `absent:dhcp4?s_\|dhcp4?_server_(input\|lease\|offer\|bind)\|dhcp4?_server$` | `dhcp4_server_offer` | RFC4702-2.1-SHOULD-1 RFC4702-2.1-SHOULD-2 RFC4702-2.1-MUST-2 RFC4702-2.1-SHOULD-5 and 31 more |
 | It is a rule for the ASCII encoding, and the client uses the wire format alone. | `absent:fqdn\w*ascii` | `dhcp4_fqdn_ascii` | RFC4702-2.3.1-SHOULD-3 RFC4702-2.3.1-SHOULD-4 |
 | The client sends no Host Name option and asks for none. | `test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested` | `test_wire_audit.test_the_audit_catches_the_name_of_a_host_in_dhcp` | RFC4702-3.1-MUST-1 RFC4702-3.1-SHOULD-1 |
 | The node does not look for the Well-Known Prefix in other answers, and the clause leaves that to it. | `absent:wkp_(watch\|monitor\|snoop)\|nat64_snoop` | `nat64_snoop_answer` | RFC7050-3-SHOULD-3 |
@@ -272,7 +271,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The library has no ipIfStatsTable, a group that sec 5 has as optional for each system. | `absent:ip_?if_?stats` | `ipIfStatsInReceives` | RFC4293-5-MUST-6 RFC4293-5-MUST-7 RFC4293-5-MUST-8 RFC4293-5-MUST-9 |
 | The library has no objects of the last change, which sec 5 has as optional for each agent. | `absent:last_change` | `ip4_addr_last_change` | RFC4293-5-SHOULD-10 RFC4293-5-MUST-12 |
 | A router of the library does not read the UDP header of a packet that it sends on. | `test_router_link.test_a_router_sends_on_what_it_does_not_read` | `test_router_link.test_a_router_reads_the_same_packets_when_they_are_for_itself` | RFC6936-5-MUST-5 RFC6936-5-MUST-6 |
-| The library sends the encapsulation of RFC 894 alone, and it takes a frame of this document as RFC 1122 sec 2.3.3 has it. | `test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested` | `test_wire_audit.test_the_audit_catches_a_frame_of_802_3` | RFC1042-0-MUST-1 RFC1042-0-MUST-5 RFC1042-0-MUST-6 RFC1042-0-MUST-7 and 4 more |
+| The library sends the encapsulation of RFC 894 alone, and it takes a frame of this document as RFC 1122 sec 2.3.3 has it. | `test_ip4_config_link.test_a_lease_comes_and_its_address_is_tested` | `test_wire_audit.test_the_audit_catches_a_frame_of_802_3` | RFC1042-0-MUST-1 RFC1042-0-MUST-6 RFC1042-0-MUST-7 RFC1042-0-MUST-9 and 2 more |
 | The library has no LLC station. It reads the SNAP header of a frame alone. | `absent:llc_(xid\|test\|station\|input)` | `llc_xid_reply` | RFC1042-0-MUST-10 RFC1042-0-MUST-11 RFC1042-0-MUST-12 |
 | The library has no IEEE 802.5. | `absent:token_ring\|802_?5` | `token_ring_input` | RFC1042-0-MUST-13 RFC1042-0-MUST-14 RFC1042-0-MUST-15 RFC1042-0-MUST-16 and 1 more |
 | The library has no SEND. | `absent:(^\|_)cga(_\|$)\|send_rsa\|secure_nd` | `cga_verify` | RFC4890-4.3.3-MUST-3 |
@@ -327,6 +326,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | The two ends of a 6rd tunnel have their configuration, and no protocol finds one. | `test_sixrd_if.test_a_tunnel_that_is_down_has_no_peer` | `test_sixrd_if.test_the_row_and_the_route_go_with_the_domain` | RFC6040-4.3-MUST-3 RFC6040-4.3-MUST-4 RFC6040-4.3-MUST-5 |
 | No protocol of a 6rd tunnel asks for a mode of the ECN field. | `absent:tunnel_ecn\|ecn_(request\|negotiat)` | `tunnel_ecn_mode_request` | RFC6040-4.4-MUST-1 RFC6040-4.4-MUST-2 RFC6040-4.4-SHOULD-1 RFC6040-4.4-SHOULD-2 |
 | The caller names the type of the records in each question, so the resolver has no choice to make. | `test_dns.test_query_refuses_a_type_it_cannot_ask` | `test_dns.test_an_aaaa_answer_is_sixteen_octets` | RFC4213-2.2-MUST-2 |
+| It is a rule for the AFTR of a provider, and the library is the router of a site. | `absent:(^\|_)napt\|(^\|_)nat44\|nat_(table\|input\|output\|bind)\|(^\|_)aftr_(input\|pool\|bind)` | `aftr_input` | RFC6333-6.3-MUST-1 RFC6333-6.3-MUST-2 RFC6333-6.3-MUST-3 RFC6333-6.3-SHOULD-1 and 5 more |
 | RFC 4291 sec 2.5.7 has a new implementation treat the prefix as Global Unicast, so a router sends its packets on. | `test_forward.test_a_router_sends_a_site_local_destination_on` | `test_forward.test_the_check_of_an_ipv6_source_address` | RFC3879-4-SHOULD-1 |
 | A datagram with a step at this router goes no further by default, as RFC 7126 sec 4.3.5 and RFC 1122 sec 3.3.5 have it. DispatchIfArgs::source_routing turns it on. | `test_router_link.test_no_source_route_leads_to_a_group` | `test_router_link.test_a_source_route_takes_each_step_of_this_router` | RFC1812-5.3.13.4-MUST-2 |
 | The library has the part of a router that the hosts talk to, and no protocol between routers, as PIM is. | `absent:(^\|_)pim(6\|_\|$)\|dvmrp\|mospf\|cbt_` | `pim_join` | RFC4607-5.2-MUST-1 |
@@ -480,7 +480,7 @@ The decisions of `tools/dev_env/tracematrix.txt` make this page, and `tools/dev_
 | It is the definition of the words of the document, and no step. | RFC3021-2-SHOULD-1 |
 | It describes the rule of RFC 1812 that this document replaces. | RFC2644-1-MUST-1 RFC2644-1-MUST-2 |
 | It is for the protocol above IP, and RFC 9293 has the rules of TCP. | RFC792-0-MUST-2 |
-| The sentence describes and has no rule for a host or a router. | RFC826-0-MUST-5 RFC919-2-MUST-1 RFC919-3-MUST-1 RFC919-7-MUST-1 and 3 more |
+| The sentence describes and has no rule for a host or a router. | RFC826-0-MUST-5 RFC919-2-MUST-1 RFC919-3-MUST-1 RFC919-7-MUST-1 and 5 more |
 | It introduces the rule of the same section, RFC919-5-MUST-2. | RFC919-5-MUST-1 |
 | RFC 2644 sec 3 has the rule for a directed broadcast at a router. | RFC919-6-MUST-1 |
 | It is for the reader of the document, and no step. | RFC1122-1.3.2-SHOULD-1 RFC1122-1.3.2-SHOULD-2 RFC1122-1.3.2-MUST-1 RFC1122-1.3.2-MUST-2 and 3 more |

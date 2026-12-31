@@ -277,6 +277,7 @@ void test_a_datagram_that_a_router_discards_in_silence(void)
 // RFC 1812 sec 5.2.6: "a router MUST support IP fragmentation."
 //
 // RFC 894: "Gateway implementations MUST be prepared to accept full-length packets and fragment them if necessary."
+// RFC 1042: "Gateway implementations must be prepared to accept full-length packets and fragment them when necessary."
 void test_a_long_datagram_goes_in_fragments(void)
 {
 #if IDEMIP_ENABLE_IPV4
@@ -1268,7 +1269,7 @@ void test_a_link_that_cannot_have_the_datagram_of_a_tunnel(void)
 void test_what_comes_back_is_what_the_host_sent(void)
 {
 #if IDEMIP_RUNS_SIXRD_IF && IDEMIP_ENABLE_ICMP_ERRORS
-    OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
+    const OutputIo *const out = IDEMIP_OUTPUT_IO(r.output);
     embed_u32 now = ROUTER_NOW;
     tunnel_open();
     ArpTable.clear(r.arp);

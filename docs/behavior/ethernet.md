@@ -12,7 +12,7 @@ The cases of `test/` make this page, and `tools/dev_env/behavior.py --write` wri
 | Header is two addresses then a type code. | RFC 2464 sec 3: "The Ethernet header contains the Destination and Source Ethernet addresses and the Ethernet type code", two 48-bit addresses then one 16-bit code, 14 octets in all. |  |
 | Addresses are read in place. | An accessor hands back a pointer into the frame, so a field is read where it lies and nothing is copied out of the DMA buffer. |  |
 | Type code reads the same at any frame address. | The engine puts a frame wherever its descriptor points, so the type code is assembled from its two octets and reads the same at every address, aligned or not. |  |
-| Build writes exactly the header. |  |  |
+| Build writes exactly the header. | The header of IP is right behind this one. | RFC1042-0-MUST-5 |
 | Build then parse round trips. |  |  |
 | Broadcast address is all ones. | RFC 894 "Address Mappings", Broadcast Address: "the broadcast Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex)". |  |
 | A broadcast destination is recognized in a frame. |  |  |

@@ -12,6 +12,7 @@
   harness.py trace                           measure the traceability matrix and write its register
   harness.py fuzz [SECONDS]                  replay the seeds and the mutated inputs, then search
   harness.py verify [--compiler gcc-16]      the behavior, the IR and the machine code of each compiler, compared
+  harness.py verify --module tcp_out         the same for one unit, with its disassembly, its GIMPLE and what Ghidra makes of it
   harness.py wcet [turns|times] [--write]    the ceiling of each loop, and the time of each entry
   harness.py coupling [--write]              a fault on each value that goes from one unit to another
   harness.py footprint                       the memory of each unit

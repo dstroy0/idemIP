@@ -68,7 +68,7 @@ typedef struct
 
 typedef struct
 {
-    embed_u32 ms;     ///< the MRT that the client runs with
+    embed_u32 mrt_ms; ///< the MRT that the client runs with
     embed_u32 seen_s; ///< the first value of an Advertise of this exchange, 0 when none has
     embed_bool split; ///< two of them disagreed, so sec 18.2.9 holds the default
 } Dhcp6MaxRt;
@@ -76,13 +76,13 @@ typedef struct
 // The option of each limit, and its default in sec 7.6 Table 1.
 typedef struct
 {
-    embed_u32 ms;
+    embed_u32 mrt_ms;
     embed_u16 code;
 } Dhcp6MaxRtRow;
 
 static const Dhcp6MaxRtRow g_dhcp6_max_rt[DHCP6_MAX_RT_COUNT] = {
-    {.ms = IDEMIP_DHCP6_SOL_MAX_RT_MS, .code = IDEMIP_DHCP6_OPT_SOL_MAX_RT},
-    {.ms = IDEMIP_DHCP6_INF_MAX_RT_MS, .code = IDEMIP_DHCP6_OPT_INF_MAX_RT}};
+    {.mrt_ms = IDEMIP_DHCP6_SOL_MAX_RT_MS, .code = IDEMIP_DHCP6_OPT_SOL_MAX_RT},
+    {.mrt_ms = IDEMIP_DHCP6_INF_MAX_RT_MS, .code = IDEMIP_DHCP6_OPT_INF_MAX_RT}};
 
 // The one definition, private to this TU. The sec 15 retransmission variables RT and the retry count
 // sit beside the T1, the T2 and the lifetimes, all as millisecond deadlines against the clock tick
@@ -370,9 +370,9 @@ static embed_u32 dhcp6_mrt_ms(embed_u8 state, const Dhcp6Ctx *ctx)
     switch (state)
     {
     case IDEMIP_DHCP6_SOLICITING:
-        return ctx->max_rt[DHCP6_MAX_RT_SOL].ms;
+        return ctx->max_rt[DHCP6_MAX_RT_SOL].mrt_ms;
     case IDEMIP_DHCP6_INFO_REQUESTING:
-        return ctx->max_rt[DHCP6_MAX_RT_INF].ms;
+        return ctx->max_rt[DHCP6_MAX_RT_INF].mrt_ms;
     case IDEMIP_DHCP6_REQUESTING:
         return IDEMIP_DHCP6_REQ_MAX_RT_MS;
     case IDEMIP_DHCP6_CONFIRMING:
@@ -861,8 +861,9 @@ static embed_bool dhcp6_carries(const Dhcp6Ctx *ctx, embed_u8 type, embed_u8 ia)
 
 // --- building ------------------------------------------------------------
 
-#define DHCP6_SENT_OPTIONS 8u ///< the codes that dhcp6_write can list
-#define DHCP6_ORO_CODES 6u    ///< the codes that dhcp6_put_oro can list
+#define DHCP6_SENT_OPTIONS 8u   ///< the codes that dhcp6_write can list
+#define DHCP6_ORO_CODES 7u      ///< the codes that dhcp6_put_oro can list
+#define DHCP6_AFTR_NAME_OVER 3u ///< an AFTR-Name option has more octets than this (RFC 6334 sec 3)
 
 // Whether the client is under the RFC 7844 profile.
 //
@@ -965,6 +966,10 @@ static embed_word dhcp6_put_elapsed(const Dhcp6Ctx *ctx, embed_u8 *out, embed_wo
 // RFC 6603 sec 5.1: "the requesting router SHOULD include the OPTION_PD_EXCLUDE option code in the OPTION_ORO option in
 // Solicit messages." RFC 6603 sec 6.1: "The requesting router SHOULD include the OPTION_PD_EXCLUDE option code in the
 // OPTION_ORO option for DHCPv6 messages"
+// RFC 6334 sec 5: "A client that supports the B4 functionality of DS-Lite (defined in [RFC6333]) and conforms to this
+// specification MUST include OPTION_AFTR_NAME on its OPTION_ORO."
+// RFC 6334 sec 3: "The AFTR-Name option SHOULD NOT appear in any DHCPv6 messages other than the following: Solicit,
+// Advertise, Request, Renew, Rebind, Information-Request, and Reply."
 static embed_word dhcp6_put_oro(Dhcp6Ctx *ctx, embed_u8 type, embed_u8 *out, embed_word cap, embed_word at)
 {
     const embed_bool info = (embed_bool)(type == (embed_u8)IDEMIP_DHCP6_INFORMATION_REQUEST);
@@ -980,6 +985,7 @@ static embed_word dhcp6_put_oro(Dhcp6Ctx *ctx, embed_u8 type, embed_u8 *out, emb
     // RFC 6603 sec 4.1 has the client name the option in a Solicit, a Request, a Renew and a Rebind, and in no
     // Information-request, so a list has five codes. The array has a place for the sixth, so its bound does
     // not need that rule.
+    dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_AFTR_NAME, ctx->cfg->dslite);
     dhcp6_add(codes, &count, IDEMIP_DHCP6_OPT_PD_EXCLUDE,
               (embed_bool)(IDEMIP_ENABLE_DHCP6_PD_EXCLUDE && !info && dhcp6_wants(ctx, DHCP6_IA_PD)));
     dhcp6_shuffle(ctx, codes, count);
@@ -1250,7 +1256,7 @@ static void dhcp6_default_max_rt(Dhcp6Ctx *ctx)
 {
     for (embed_u8 i = 0u; i < DHCP6_MAX_RT_COUNT; i++)
     {
-        ctx->max_rt[i] = (Dhcp6MaxRt){.ms = g_dhcp6_max_rt[i].ms};
+        ctx->max_rt[i] = (Dhcp6MaxRt){.mrt_ms = g_dhcp6_max_rt[i].mrt_ms};
     }
 }
 
@@ -1286,7 +1292,7 @@ static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, embed_u8 which, embed_bool offers, 
     // A Reply is the one message of its server, so its value is the one to run with.
     if (!offers)
     {
-        limit->ms = s * 1000u;
+        limit->mrt_ms = s * 1000u;
         return;
     }
     if (limit->split)
@@ -1296,11 +1302,11 @@ static void dhcp6_take_max_rt(Dhcp6Ctx *ctx, embed_u8 which, embed_bool offers, 
     if (limit->seen_s != 0u && limit->seen_s != s)
     {
         limit->split = EMBED_TRUE;
-        limit->ms = g_dhcp6_max_rt[which].ms;
+        limit->mrt_ms = g_dhcp6_max_rt[which].mrt_ms;
         return;
     }
     limit->seen_s = s;
-    limit->ms = s * 1000u;
+    limit->mrt_ms = s * 1000u;
 }
 
 // sec 21.3, the server's DUID out of the message and into its own region. sec 11.1 bounds it at
@@ -1430,6 +1436,36 @@ static void dhcp6_take_search(embed_u8 *work, const embed_u8 *opts, embed_word o
     }
     io->search = ok ? d : EMBED_NULL;
     io->search_len = ok ? dlen : 0u;
+}
+
+// The first name of the first AFTR-Name option. The walk of the options holds option-len inside the message, and a name
+// of the root alone has no label.
+//
+// RFC 6334 sec 3: "the option-len is greater than 3"
+// RFC 6334 sec 5: "If the client receives the AFTR-Name option, it MUST verify the option contents as described in
+// Section 3."
+// RFC 6334 sec 5: "If the B4 system receives more than one AFTR-Name option, it MUST use only the first instance of
+// that option." RFC 6334 sec 5: "If the AFTR-Name option contains more than one FQDN, as distinguished by the presence
+// of multiple root labels, the B4 system MUST use only the first FQDN listed in the configuration."
+static void dhcp6_take_aftr(embed_u8 *work, const embed_u8 *opts, embed_word olen)
+{
+#if IDEMIP_RUNS_DSLITE
+    Dhcp6Io *const io = DHCP6_IO(work);
+    embed_u16 dlen = 0u;
+    const embed_u8 *const d = dhcp6_find(opts, olen, IDEMIP_DHCP6_OPT_AFTR_NAME, &dlen);
+    if (d == EMBED_NULL || dlen <= DHCP6_AFTR_NAME_OVER || !DHCP6_CTX(work)->cfg->dslite)
+    {
+        return;
+    }
+    const embed_word len = idemip_dnssl_name_len(d, dlen);
+    io->aftr = (len > 1u) ? d : EMBED_NULL;
+    // Explicit cast narrows the length of a name, which RFC 1035 sec 3.1 has at 255 octets at most.
+    io->aftr_len = (len > 1u) ? (embed_u8)len : 0u;
+#else
+    (void)work;
+    (void)opts;
+    (void)olen;
+#endif
 }
 
 // RFC 5908 sec 4: an instance "MUST include one, and only one, time source suboption". A suboption has
@@ -1650,6 +1686,7 @@ static void dhcp6_take_config(embed_u8 *work, const embed_u8 *opts, embed_word o
 #endif
     dhcp6_take_dns(work, opts, olen);
     dhcp6_take_search(work, opts, olen);
+    dhcp6_take_aftr(work, opts, olen);
     dhcp6_take_ntp(work, opts, olen);
     DHCP6_IO(work)->configured = EMBED_TRUE;
 }
@@ -1664,6 +1701,10 @@ static void dhcp6_drop_config(Dhcp6Io *io)
     io->dns_count = 0u;
     io->search = EMBED_NULL;
     io->search_len = 0u;
+#if IDEMIP_RUNS_DSLITE
+    io->aftr = EMBED_NULL;
+    io->aftr_len = 0u;
+#endif
     io->ntp_count = 0u;
     io->configured = EMBED_FALSE;
     EMBED_CALL(memor.set, MemoriaCfg, .dst = io->ntp, .val = 0, .bytes = EMBED_SIZEOF(io->ntp));
@@ -2158,6 +2199,10 @@ void idemip_dhcp6_bind(embed_u8 *work)
         return;
     }
 #endif
+    if (cfg->dslite && !IDEMIP_RUNS_DSLITE)
+    {
+        return;
+    }
     if (cfg->reconfigure && (!IDEMIP_ENABLE_DHCP6_RECONFIGURE || cfg->anonymous))
     {
         return;

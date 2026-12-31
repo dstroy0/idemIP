@@ -43,10 +43,11 @@ jobs:
         if: always()
         run: |
           mkdir -p evidence
-          cp -r ~/idemip_harness/verify/build/verified/{clauses.tsv,functions.tsv,problems.txt,audit} evidence/ || true
+          cp -r ~/idemip_harness/verify/build/verified/{clauses.tsv,functions.tsv,problems.txt,audit,units} evidence/ || true
           python3 tools/dev_env/manifest.py --of evidence
 
       # For each clause: the function, its IR, and its instructions in each build. A person can read a rule down to the machine.
+      # For each unit of src/: its disassembly in each build, and the last GIMPLE of each GCC.
       - name: Keep the machine code of each clause
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

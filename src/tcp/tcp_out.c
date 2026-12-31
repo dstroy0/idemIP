@@ -204,7 +204,7 @@ static embed_u32 tcp_out_rack_age(const TcpOutIo *io, embed_u32 now, embed_u32 a
         return 0u; // the clock of the program went back
     }
     const embed_u64 coarse = (embed_u64)(now - at_ms) * TCP_OUT_US_PER_MS;
-    const embed_u32 fine = EMBED_CLOCK_MICROS((embed_u32)(io->now_ticks - ticks));
+    const embed_u32 fine = EMBED_CLOCK_MICROS((embed_u32)(io->rack_args.now_ticks - ticks));
     const embed_u64 apart = (coarse > fine) ? coarse - fine : fine - coarse;
     if (apart < TCP_OUT_US_PER_MS)
     {
@@ -254,7 +254,7 @@ static void tcp_out_rack_append(TcpOutIo *io, embed_u8 slot, embed_u32 seq, embe
     io->ctl.rack_tail = slot;
     io->ctl.rack_seg_end[slot] = end;
     io->ctl.rack_seg_ts[slot] = now;
-    io->ctl.rack_seg_ticks[slot] = io->now_ticks;
+    io->ctl.rack_seg_ticks[slot] = io->rack_args.now_ticks;
     io->ctl.rack_seg_flags[slot] = (embed_u8)IDEMIP_TCP_RACK_SEG_USED;
     io->ctl.rack_count++;
 }
@@ -307,7 +307,7 @@ static void tcp_out_rack_resent(TcpOutIo *io, embed_u32 seq, embed_u32 end, embe
             io->ctl.rack_seg_flags[slot] =
                 (embed_u8)((io->ctl.rack_seg_flags[slot] | IDEMIP_TCP_RACK_SEG_RETRANS) & ~IDEMIP_TCP_RACK_SEG_LOST);
             io->ctl.rack_seg_ts[slot] = now;
-            io->ctl.rack_seg_ticks[slot] = io->now_ticks;
+            io->ctl.rack_seg_ticks[slot] = io->rack_args.now_ticks;
         }
         more =
             (slot != io->ctl.rack_tail && (embed_i32)(end - io->ctl.rack_seg_end[slot]) > 0) ? EMBED_TRUE : EMBED_FALSE;
@@ -4847,7 +4847,7 @@ static embed_bool tcp_out_path(embed_u8 *work, TcpOutWay *way)
         }
         Output.path4(output);
 #if IDEMIP_ENABLE_IP4_SECURITY
-        way->label_len = send->label_len;
+        way->label_len = send->path.label_len;
 #endif
     }
 #endif
@@ -5194,8 +5194,10 @@ static embed_u32 tcp_out_data_end(embed_u8 *work)
     TcpPcbIo *const tp = IDEMIP_TCP_PCB_IO(pcbs);
     embed_u32 end = io->vars.snd_nxt - (((io->ctl.tx & IDEMIP_TCP_TX_FIN_SENT) != 0u) ? 1u : 0u);
     embed_u16 at = tp->info.unsent;
-    for (embed_u16 turn = 0u; turn < IDEMIP_TCP_SEGS && at != IDEMIP_TCP_PCB_NONE; turn++)
+    embed_u16 turn = 0u;
+    while (turn < IDEMIP_TCP_SEGS && at != IDEMIP_TCP_PCB_NONE)
     {
+        turn++;
         tp->segment.args.index = at;
         TcpSeg.load(pcbs);
         end = tp->segment.info.seq + tp->segment.info.len;
@@ -5290,8 +5292,6 @@ static void tcp_out_end(embed_u8 *work, embed_u8 event)
 
 // --- the data ----------------------------------------------------------------------------------------
 
-// The octets from @p seq go out or went out. A FIN is the last one of them where @p len is past the data.
-// RFC 6298 sec 3: "A TCP implementation MUST take at least one RTT measurement per RTT".
 #if IDEMIP_ENABLE_TCP_PACING
 
 // The octets that a paced connection sends in one round trip, from cwnd and the gain of its phase. The one more octet
@@ -5342,6 +5342,9 @@ static void tcp_out_pace_went(TcpOutIo *io, const TcpOutWay *way, embed_u32 len)
 
 #endif
 
+// The octets from @p seq go out or went out. A FIN is the last one of them where @p len is past the data.
+//
+// RFC 6298 sec 3: "A TCP implementation MUST take at least one RTT measurement per RTT".
 static void tcp_out_went(embed_u8 *work, const TcpOutWay *way, embed_u32 seq, embed_u32 len)
 {
     TcpOutIo *const io = TCP_OUT_IO(work);
@@ -5677,9 +5680,10 @@ static embed_bool tcp_out_push(embed_u8 *work, embed_u16 pcb, TcpOutWay *way, em
         (void)tcp_out_path(work, way);
         tcp_out_store(work, pcb);
     }
-    for (embed_u8 sent = 0u;
-         sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)); sent++)
+    embed_u8 sent = 0u;
+    while (sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)))
     {
+        sent++;
         const embed_u32 seq = io->res.seg.seq;
         const embed_u32 len = io->res.seg.len;
 #if IDEMIP_ENABLE_TCP_PACING
@@ -5812,7 +5816,8 @@ static embed_bool tcp_out_acked(embed_u8 *work, const TcpOutWay *way, const TcpO
     // A new block of the scoreboard can come in an ACK whose window changed, which is no duplicate.
     if (args->acked != 0u || dup || marked)
     {
-        io->rack_args = (TcpOutRackArgs){.tsecr = echo,
+        io->rack_args = (TcpOutRackArgs){.now_ticks = io->rack_args.now_ticks,
+                                         .tsecr = echo,
                                          .dsack_left = args->dsack_left,
                                          .dsack_right = args->dsack_right,
                                          .ts = stamped,

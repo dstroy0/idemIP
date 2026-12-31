@@ -814,6 +814,9 @@ idemip_rdnss_option_in | for embed_u8 i = 0; i < addresses; i++ | packet | 127 |
 idemip_rdnss_tick | for embed_u8 i = 0; i < count; i++ | define | RDNSS_ENTRIES
 idemip_rdnss_wait | for embed_u8 i = 0u; i < count; i++ | define | RDNSS_ENTRIES
 
+[src/netif/dslite_if.c]
+dslite_text | while at + 1u < len | define | IDEMIP_DNS_NAME_WIRE_MAX / 2 + 2 | each label has two octets or more, but for the root
+
 [src/netif/ip4_config.c]
 conf_servers | for embed_u8 i = 0u; i < count; i++ | define | IDEMIP_DHCP4_DNS_MAX
 conf_route | for embed_u8 i = 0u; i < ctx->lease.route_count; i++ | define | IDEMIP_DHCP4_ROUTE_MAX
@@ -863,6 +866,8 @@ idemip_tcp_accecn_option_put | for embed_u8 index = 0u; index < count; index++ |
 idemip_tcp_in_parse | size mmgr_proxim_read (embed_word)io->opts.fastopen_len | define | IDEMIP_TCP_FASTOPEN_COOKIE_MAX | a cookie, RFC 7413 sec 4.1.1
 
 [src/tcp/tcp_out.c]
+tcp_out_data_end | while turn < IDEMIP_TCP_SEGS && at != IDEMIP_TCP_PCB_NONE | define | IDEMIP_TCP_SEGS | the entries of one queue
+tcp_out_push | while sent < IDEMIP_TCP_BURST_SEGS && open && tcp_out_next(work, way, (embed_bool)(force && !any)) | define | IDEMIP_TCP_BURST_SEGS | one burst
 tcp_out_rack_resent | while more | define | IDEMIP_TCP_RACK_SEGS + 1 | a segment can be split one time
 tcp_out_rack_segs_sacked | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS
 tcp_out_rack_rto | for embed_u8 left = io->ctl.rack_count; left != 0u; left-- | define | IDEMIP_TCP_RACK_SEGS

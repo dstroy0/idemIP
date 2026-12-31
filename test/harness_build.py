@@ -539,8 +539,12 @@ def cmd_verify(a):
     if a.no_compare:
         return 0
     for name in ("gcc", "gcc-older"):
-        subprocess.run([sys.executable, "test/fuzz/mutate.py", "build/verify/%s/fuzz_mutated" % name], cwd=tree, stdout=subprocess.DEVNULL, check=True)
-    return subprocess.run([sys.executable, "test/verify/verify.py", "build/verified"] + ["build/verify/" + row[0] for row in rows],
+        shutil.rmtree(os.path.join(tree, "build", "verify", name, "fuzz_mutated"), ignore_errors=True)
+        subprocess.run([sys.executable, "test/fuzz/mutate.py", "build/verify/%s/fuzz_mutated" % name, str(a.runs), str(a.seed)], cwd=tree,
+                       stdout=subprocess.DEVNULL, check=True)
+    more = [word for one in a.module or [] for word in ("--module", one)] + [word for one in a.tag or [] for word in ("--tag", one)]
+    more += ["--no-ghidra"] if a.no_ghidra else []
+    return subprocess.run([sys.executable, "test/verify/verify.py", "build/verified"] + ["build/verify/" + row[0] for row in rows] + more,
                           cwd=tree, check=False).returncode
 
 
@@ -799,6 +803,11 @@ def add_commands(sub):
     p.add_argument("--compiler", action="append", metavar="CC", help="one more compiler, with LTO and with none")
     p.add_argument("--target", action="append", choices=[one[0] for one in TARGETS], help="a target too, in its emulator")
     p.add_argument("--no-compare", action="store_true", help="make the builds alone, for test/build_proof.py")
+    p.add_argument("--module", action="append", metavar="UNIT", help="the machine code of this unit of src/ alone, as tcp_out, any number of times")
+    p.add_argument("--tag", action="append", metavar="FOLDER", help="the units of this folder of src/ alone, as nd, any number of times")
+    p.add_argument("--runs", type=int, default=20000, help="the mutated inputs that each build replays")
+    p.add_argument("--seed", type=int, default=0, help="another seed gives other mutated inputs")
+    p.add_argument("--no-ghidra", action="store_true", help="with a unit or a tag: leave Ghidra out")
     p = command("coupling", cmd_coupling, "a fault on each value that goes from one unit to another")
     p.add_argument("--write", action="store_true", help="put the values that no suite shows into the register")
     p.add_argument("--part", default="1/1", metavar="K/N", help="the values of one part of N, for N runs at the same time")

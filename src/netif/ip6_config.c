@@ -143,6 +143,9 @@ static const NdpBindArgs *conf6_interface(embed_u8 *work)
 }
 
 // The servers of a Reply (RFC 3646 sec 3) go to the resolver. They leave it with the link, and with a release.
+//
+// RFC 6333 sec 4.3: "A directly connected DS-Lite device SHOULD send its DNS requests over IPv6 to the IPv6 DNS server
+// it has been configured to use."
 static void conf6_servers(embed_u8 *work, const embed_u8 *addrs, embed_u8 count)
 {
 #if IDEMIP_RUNS_RESOLVER
@@ -160,6 +163,47 @@ static void conf6_servers(embed_u8 *work, const embed_u8 *addrs, embed_u8 count)
     (void)work;
     (void)addrs;
     (void)count;
+#endif
+}
+
+// The name of the AFTR that a Reply has goes to the tunnel. It leaves it with the link, and with a release.
+//
+// RFC 7084 sec 4.4.2: "The CE router MUST support configuration of DS-Lite via the DS-Lite DHCPv6 option [RFC6334]."
+// RFC 6333 sec 5.4: "In order to guarantee interoperability, a B4 element SHOULD implement the DHCPv6 option defined in
+// [RFC6334]."
+static void conf6_aftr(embed_u8 *work, const embed_u8 *name, embed_u8 len)
+{
+#if IDEMIP_RUNS_DSLITE_IF
+    embed_u8 *const unit = CONF6_CTX(work)->cfg.dslite;
+    if (unit != EMBED_NULL)
+    {
+        IDEMIP_DSLITE_IF_IO(unit)->tick_args.now_ms = CONF6_CTX(work)->now_ms;
+        IDEMIP_DSLITE_IF_IO(unit)->learn_args = (DsliteIfLearnArgs){.name = name, .len = len};
+        DsliteIf.learn(unit);
+    }
+#else
+    (void)work;
+    (void)name;
+    (void)len;
+#endif
+}
+
+// One step of the tunnel.
+static embed_bool conf6_tunnel(embed_u8 *work)
+{
+#if IDEMIP_RUNS_DSLITE_IF
+    embed_u8 *const unit = CONF6_CTX(work)->cfg.dslite;
+    if (unit == EMBED_NULL)
+    {
+        return EMBED_FALSE;
+    }
+    IDEMIP_DSLITE_IF_IO(unit)->tick_args =
+        (DsliteIfTickArgs){.now_ms = CONF6_CTX(work)->now_ms, .rand = conf6_random(work)};
+    DsliteIf.tick(unit);
+    return (embed_bool)(IDEMIP_DSLITE_IF_IO(unit)->status == IDEMIP_OK);
+#else
+    (void)work;
+    return EMBED_FALSE;
 #endif
 }
 
@@ -742,6 +786,7 @@ static void conf6_down(embed_u8 *work)
     ctx->msg_len = 0u;
     conf6_take(work);
     conf6_servers(work, EMBED_NULL, 0u);
+    conf6_aftr(work, EMBED_NULL, 0u);
 }
 
 // The link can be a new one. RFC 9915 sec 18.2.12 has the exchange for a client with leases. One that has none yet
@@ -800,7 +845,7 @@ static embed_bool conf6_step(embed_u8 *work)
     {
         return EMBED_FALSE;
     }
-    if (conf6_send(work))
+    if (conf6_send(work) || conf6_tunnel(work))
     {
         return EMBED_TRUE;
     }
@@ -897,6 +942,7 @@ void idemip_ip6_config_release(embed_u8 *work)
     }
     conf6_take(work);
     conf6_servers(work, EMBED_NULL, 0u);
+    conf6_aftr(work, EMBED_NULL, 0u);
     conf6_subnets(work, 0u, EMBED_FALSE);
     ctx->off = EMBED_TRUE;
     ctx->leased = EMBED_FALSE;
@@ -993,6 +1039,9 @@ void idemip_ip6_config_dhcp_in(embed_u8 *work)
     {
         ctx->fresh = EMBED_TRUE;
         conf6_servers(work, dhcp->dns, dhcp->dns_count);
+#if IDEMIP_RUNS_DSLITE
+        conf6_aftr(work, dhcp->aftr, dhcp->aftr_len);
+#endif
         conf6_tell(work, IDEMIP_IP6_CONFIG_EV_LEASE);
     }
     if (dhcp->configured)
@@ -1056,6 +1105,15 @@ void idemip_ip6_config_wait(embed_u8 *work)
         return;
     }
     io->until_ms = dhcp->until_ms;
+#if IDEMIP_RUNS_DSLITE_IF
+    if (ctx->cfg.dslite != EMBED_NULL)
+    {
+        DsliteIfIo *const tunnel = IDEMIP_DSLITE_IF_IO(ctx->cfg.dslite);
+        tunnel->tick_args.now_ms = ctx->now_ms;
+        DsliteIf.wait(ctx->cfg.dslite);
+        io->until_ms = (tunnel->until_ms < io->until_ms) ? tunnel->until_ms : io->until_ms;
+    }
+#endif
     // A change of the link that waits for the limit of its rate.
     if (dhcp->state == IDEMIP_DHCP6_BOUND && IDEMIP_NDP_IO(ctx->cfg.ndp)->links != ctx->links)
     {

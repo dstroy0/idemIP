@@ -217,9 +217,12 @@ EMBED_STATIC_ASSERT((MMGR_ALIGN_BYTES % IDEMIP_CACHE_LINE_BYTES) == 0u,
  */
 #define IDEMIP_DMA_BUF_STRIDE IDEMIP_ROUND_UP(IDEMIP_DMA_FRAME_MAX, IDEMIP_CACHE_LINE_BYTES)
 
-/** @brief Interfaces this build carries. Forwarding needs at least two, and the tunnel of 6rd is one more. */
+/**
+ * @brief Interfaces this build carries. Forwarding needs at least two, and a tunnel is one more. A network has IPv4
+ * alone or IPv6 alone, so 6rd and DS-Lite have one row for the two. A node that runs both at a time needs one more.
+ */
 #ifndef IDEMIP_NETIF_COUNT
-#define IDEMIP_NETIF_COUNT (2u + IDEMIP_RUNS_SIXRD_IF)
+#define IDEMIP_NETIF_COUNT (2u + (IDEMIP_RUNS_SIXRD_IF | IDEMIP_RUNS_DSLITE_IF))
 #endif
 
 /** @brief Frames the loopback interface holds between output and the next dispatch pass. */
@@ -1875,6 +1878,32 @@ EMBED_STATIC_ASSERT(IDEMIP_SIXRD_MTU >= 1280u && IDEMIP_SIXRD_MTU <= 1480u,
                     "IDEMIP_SIXRD_MTU must be 1280 to 1480 (RFC 4213 sec 3.2.1)");
 
 /**
+ * @brief The B4 element of DS-Lite (RFC 6333), for the IPv4 of a site through the IPv6 network of its provider: 1 on, 0
+ * off.
+ *
+ * RFC 7084 sec 4.4.2: "The IPv6 CE router SHOULD implement DS-Lite functionality." It needs both versions of IP.
+ */
+#ifndef IDEMIP_ENABLE_DSLITE
+#define IDEMIP_ENABLE_DSLITE 1
+#endif
+#define IDEMIP_RUNS_DSLITE (IDEMIP_ENABLE_DSLITE && IDEMIP_ENABLE_IPV4 && IDEMIP_ENABLE_IPV6)
+/** @brief The build has dslite_if, the interface of the tunnel. */
+#define IDEMIP_RUNS_DSLITE_IF (IDEMIP_RUNS_DSLITE && IDEMIP_ENABLE_IP_OUTPUT)
+/** @brief The octets of the longest datagram of IPv4 that goes into the tunnel, which is one of an Ethernet link. */
+#define IDEMIP_DSLITE_MTU 1500u
+/** @brief The time to the next question for the address of the AFTR, after one that no server answered. */
+#ifndef IDEMIP_DSLITE_RETRY_MS
+#define IDEMIP_DSLITE_RETRY_MS 60000u
+#endif
+/** @brief The time to the next look at an answer that is on its way. */
+#ifndef IDEMIP_DSLITE_LOOK_MS
+#define IDEMIP_DSLITE_LOOK_MS 100u
+#endif
+EMBED_STATIC_ASSERT(IDEMIP_DSLITE_RETRY_MS >= 1u && IDEMIP_DSLITE_RETRY_MS < 0x80000000u &&
+                        IDEMIP_DSLITE_LOOK_MS >= 1u && IDEMIP_DSLITE_LOOK_MS < 0x80000000u,
+                    "IDEMIP_DSLITE_RETRY_MS and IDEMIP_DSLITE_LOOK_MS must be less than half of the millisecond clock");
+
+/**
  * @brief The limits of RFC 8504 sec 5.3 on the options of an IPv6 packet that arrives at its destination: 1 on, 0 off.
  *
  * A packet over a limit is "silently discarded". With 0, the node processes as many options as a packet holds.
@@ -3136,9 +3165,9 @@ EMBED_STATIC_ASSERT(IDEMIP_IP4_CONFIG_LOCAL_WAIT_MS < 0x80000000u && IDEMIP_IP4_
  * @brief The data segments that RACK-TLP tracks on one connection, 2 to 255.
  *
  * RFC 8985 sec 4 has the sender keep the time of the last transmission of each data segment, finer than a quarter of
- * the smallest round trip. The program gives it in TcpOutIo::now_ticks, from the clock that embed_clock.h selects. Each
- * segment takes fourteen octets of the TCB. A connection with every slot in use sends no new data until an
- * acknowledgment frees one.
+ * the smallest round trip. The program gives it in TcpOutRackArgs::now_ticks, from the clock that embed_clock.h
+ * selects. Each segment takes fourteen octets of the TCB. A connection with every slot in use sends no new data until
+ * an acknowledgment frees one.
  */
 #ifndef IDEMIP_TCP_RACK_SEGS
 #define IDEMIP_TCP_RACK_SEGS 16u
@@ -4452,11 +4481,12 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
  * 29 with 21 for an excluded one.
  */
 #define IDEMIP_DHCP6_MSG_SEND_MAX                                                                                      \
-    (84u + (2u * IDEMIP_DHCP6_DUID_MAX) +                                                                              \
+    (84u + (2u * IDEMIP_RUNS_DSLITE) + (2u * IDEMIP_DHCP6_DUID_MAX) +                                                  \
      (IDEMIP_ENABLE_DHCP6_PD * (16u + (IDEMIP_DHCP6_PD_MAX * (29u + (21u * IDEMIP_ENABLE_DHCP6_PD_EXCLUDE))))))
 #ifndef IDEMIP_DHCP6_CTX_BYTES
 #define IDEMIP_DHCP6_CTX_BYTES                                                                                         \
-    (440u + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) + (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                           \
+    (440u + (16u * IDEMIP_RUNS_DSLITE) + (8u * IDEMIP_ENABLE_DHCP_ANONYMITY) +                                         \
+     (152u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) +                                                                        \
      (IDEMIP_ENABLE_DHCP6_PD *                                                                                         \
       (32u + (72u * IDEMIP_DHCP6_PD_MAX) + (IDEMIP_ENABLE_DHCP6_PD_EXCLUDE * (16u + (32u * IDEMIP_DHCP6_PD_MAX))))))
 #endif
@@ -4467,11 +4497,18 @@ EMBED_STATIC_ASSERT(IDEMIP_DHCP6_PD_MAX >= 1u && IDEMIP_DHCP6_PD_MAX <= 64u,
 #define IDEMIP_IP6_CONFIG_MSG_BYTES IDEMIP_ROUND_UP(8u + IDEMIP_DHCP6_MSG_SEND_MAX, IDEMIP_ALIGN)
 // Spans the operand block and the context together. The assert in ip6_config.c refuses a size that does not hold them.
 #ifndef IDEMIP_IP6_CONFIG_CTX_BYTES
-#define IDEMIP_IP6_CONFIG_CTX_BYTES (304u + (16u * IDEMIP_ENABLE_DHCP6_RECONFIGURE))
+#define IDEMIP_IP6_CONFIG_CTX_BYTES (304u + (16u * IDEMIP_ENABLE_DHCP6_RECONFIGURE) + (32u * IDEMIP_RUNS_DSLITE_IF))
 #endif
 #define IDEMIP_IP6_CONFIG_BORROW (IDEMIP_RUNS_IP6_CONFIG * (IDEMIP_IP6_CONFIG_CTX_BYTES + IDEMIP_IP6_CONFIG_MSG_BYTES))
 EMBED_STATIC_ASSERT((IDEMIP_IP6_CONFIG_CTX_BYTES & (IDEMIP_ALIGN - 1u)) == 0u,
                     "IDEMIP_IP6_CONFIG_CTX_BYTES must be a multiple of IDEMIP_ALIGN: the message starts at its end");
+
+// --- dslite_if: RFC 6333 ----------------------------------------------------------------------------
+// The operand block, and the borrows that the tunnel writes.
+#ifndef IDEMIP_DSLITE_IF_CTX_BYTES
+#define IDEMIP_DSLITE_IF_CTX_BYTES 464u
+#endif
+#define IDEMIP_DSLITE_IF_BORROW (IDEMIP_RUNS_DSLITE_IF * IDEMIP_DSLITE_IF_CTX_BYTES)
 
 // --- sixrd_if: RFC 5969 -----------------------------------------------------------------------------
 // The operand block, and the domain of the tunnel with the borrows that it writes.
@@ -4596,7 +4633,8 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
 // bindings add their borrow to both.
 #ifndef IDEMIP_DISPATCH_CTX_BYTES
 #define IDEMIP_DISPATCH_CTX_BYTES                                                                                      \
-    (576u + (16u * IDEMIP_RUNS_RESOLVER) + (32u * IDEMIP_RUNS_SIXRD_IF) + (48u * IDEMIP_ENABLE_TCP_AO) +               \
+    (576u + (16u * IDEMIP_RUNS_RESOLVER) + (32u * (IDEMIP_RUNS_SIXRD_IF | IDEMIP_RUNS_DSLITE_IF)) +                    \
+     (8u * IDEMIP_RUNS_DSLITE_IF) + (48u * IDEMIP_ENABLE_TCP_AO) +                                                     \
      (8u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                                                          \
      (IDEMIP_ENABLE_UDP * (40u + (104u * IDEMIP_ENABLE_UDP_OPTIONS))) + (16u * IDEMIP_RUNS_UDP_GROUPS) +               \
      (40u * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SOURCE_ROUTE) + (16u * IDEMIP_ENABLE_ICMP_PROBE) +                  \
@@ -4617,8 +4655,10 @@ EMBED_STATIC_ASSERT(IDEMIP_IP6_SUBNETS_PREFIXES >= 1u && IDEMIP_IP6_SUBNETS_PREF
  * octets."
  */
 #ifndef IDEMIP_REASS_BYTES
-#define IDEMIP_REASS_BYTES 1500u
+#define IDEMIP_REASS_BYTES (1500u + (40u * IDEMIP_RUNS_DSLITE_IF))
 #endif
+EMBED_STATIC_ASSERT(!IDEMIP_RUNS_DSLITE_IF || IDEMIP_REASS_BYTES >= IDEMIP_DSLITE_MTU + 40u,
+                    "the DS-Lite tunnel needs room for IDEMIP_DSLITE_MTU and an IPv6 header in IDEMIP_REASS_BYTES");
 EMBED_STATIC_ASSERT(IDEMIP_REASS_BYTES >= (IDEMIP_ENABLE_IPV6 ? 1500u : 576u) && IDEMIP_REASS_BYTES <= 65535u,
                     "IDEMIP_REASS_BYTES must be 1500 to 65535 with IPv6 (RFC 8200 sec 5), and 576 to 65535 without it "
                     "(RFC 1122 sec 3.3.2)");
@@ -4644,8 +4684,10 @@ EMBED_STATIC_ASSERT(IDEMIP_REASS_BYTES >= (IDEMIP_ENABLE_IPV6 ? 1500u : 576u) &&
 /** @brief The longest datagram that the send path takes, its header included. A longer one than the MTU goes in
  * fragments. */
 #ifndef IDEMIP_OUTPUT_BYTES
-#define IDEMIP_OUTPUT_BYTES 1500u
+#define IDEMIP_OUTPUT_BYTES (1500u + (40u * IDEMIP_RUNS_DSLITE_IF))
 #endif
+EMBED_STATIC_ASSERT(!IDEMIP_RUNS_DSLITE_IF || IDEMIP_OUTPUT_BYTES >= IDEMIP_DSLITE_MTU + 40u,
+                    "the DS-Lite tunnel needs room for IDEMIP_DSLITE_MTU and an IPv6 header in IDEMIP_OUTPUT_BYTES");
 #define IDEMIP_LARGER(a, b) (((a) > (b)) ? (a) : (b))
 /**
  * @brief The octets of the longest message that the stack handles in one step: a frame, a datagram that comes together,
@@ -4681,7 +4723,7 @@ EMBED_STATIC_ASSERT(!IDEMIP_RUNS_SIXRD_IF ||
     (184u + (272u * IDEMIP_ENABLE_IPV4) +                                                                              \
      ((32u + (8u * IDEMIP_IP4_SECURITY_DESTS)) * IDEMIP_ENABLE_IPV4 * IDEMIP_ENABLE_IP4_SECURITY) +                    \
      ((272u + (8u * IDEMIP_NETIF_COUNT)) * IDEMIP_ENABLE_IPV6) + (16u * IDEMIP_RUNS_IP6_SUBNETS) +                     \
-     (16u * IDEMIP_RUNS_SIXRD_IF))
+     (16u * IDEMIP_RUNS_SIXRD_IF) + (8u * IDEMIP_NETIF_COUNT * IDEMIP_RUNS_DSLITE_IF))
 #endif
 // The fragmenter of a row. A row serves one version and then the other, so it has room for the larger one.
 #define IDEMIP_OUTPUT_FRAG_BYTES                                                                                       \

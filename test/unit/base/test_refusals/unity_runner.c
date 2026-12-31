@@ -72,9 +72,9 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/unit/base/test_refusals/test_refusals.c");
-  run_test(test_each_entry_takes_a_null_borrow, "test_each_entry_takes_a_null_borrow", 61);
-  run_test(test_each_entry_refuses_a_borrow_with_no_clear, "test_each_entry_refuses_a_borrow_with_no_clear", 70);
-  run_test(test_each_entry_takes_operands_of_zero, "test_each_entry_takes_operands_of_zero", 106);
+  run_test(test_each_entry_takes_a_null_borrow, "test_each_entry_takes_a_null_borrow", 62);
+  run_test(test_each_entry_refuses_a_borrow_with_no_clear, "test_each_entry_refuses_a_borrow_with_no_clear", 89);
+  run_test(test_each_entry_takes_operands_of_zero, "test_each_entry_takes_operands_of_zero", 110);
 
   return UNITY_END();
 }

@@ -73,7 +73,7 @@ static void run_test(UnityTestFunction func, const char* name, UNITY_LINE_TYPE l
 int main(void)
 {
   UnityBegin("test/integration/test_full_tables/test_full_tables.c");
-  run_test(test_one_tick_has_the_work_of_each_table, "test_one_tick_has_the_work_of_each_table", 340);
+  run_test(test_one_tick_has_the_work_of_each_table, "test_one_tick_has_the_work_of_each_table", 341);
 
   return UNITY_END();
 }

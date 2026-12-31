@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH AdditionRef-Game-exception
 """Inputs for the fuzz harness that are near an edge of a rule and have a good checksum.
 
-    python test/fuzz/mutate.py DIR
+    python test/fuzz/mutate.py DIR [RUNS [SEED]]
 
 A random change of an octet makes a bad checksum, and the walk drops that frame at once. These inputs go farther. The
-seeds of the random numbers are fixed, so each run writes the same files.
+seeds of the random numbers are fixed, so each run with one SEED writes the same files. RUNS is the number of inputs, 20000 with none.
 
   t*.bin  sequences of TCP segments, for a new connection, one in TIME-WAIT and one in SYN-SENT
   u*.bin  areas of UDP options, and fragments of UDP datagrams (RFC 9868)
@@ -171,13 +171,16 @@ def label_frames(rng, _):
 GROUPS = (("t", tcp_frames, 9293, 6000), ("u", udp_frames, 9868, 6000), ("i", icmp_frames, 5927, 4000), ("l", label_frames, 1108, 4000))
 
 
-def write(folder, share=1):
-    """Write the inputs, or one of each @p share of them, and return how many there are."""
+RUNS = sum(row[3] for row in GROUPS)
+
+
+def write(folder, share=1, runs=RUNS, seed=0):
+    """Write @p runs inputs, or one of each @p share of them, and return how many there are. Another @p seed gives other ones."""
     os.makedirs(folder, exist_ok=True)
     written = 0
-    for letter, frames, seed, count in GROUPS:
-        rng = random.Random(seed)
-        for number in range(count // share):
+    for letter, frames, own, count in GROUPS:
+        rng = random.Random(own + seed * 65536)
+        for number in range(count * runs // RUNS // share):
             with open(os.path.join(folder, "%s%05d.bin" % (letter, number)), "wb") as handle:
                 handle.write(sc.record(*frames(rng, number)))
             written += 1
@@ -185,6 +188,6 @@ def write(folder, share=1):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3, 4) or not all(one.isdigit() for one in sys.argv[2:]):
         sys.exit(__doc__)
-    print("%d inputs" % write(sys.argv[1]))
+    print("%d inputs" % write(sys.argv[1], 1, *map(int, sys.argv[2:])))

@@ -243,19 +243,24 @@ extern "C"
 #endif
     }
 
-    /** @brief The seconds of a monotonic clock. Only the difference of two readings has a meaning. */
-    static inline double idemip_os_monotonic_seconds(void)
+    /** @brief The nanoseconds of a monotonic clock. Only the difference of two readings has a meaning. */
+    static inline embed_u64 idemip_os_monotonic_ns(void)
     {
 #if defined(_WIN32)
         LARGE_INTEGER count;
         LARGE_INTEGER rate;
         (void)QueryPerformanceCounter(&count);
         (void)QueryPerformanceFrequency(&rate);
-        return (double)count.QuadPart / (double)rate.QuadPart;
+        // Explicit casts change the sign of two counts that are above zero. The whole seconds go first, so no product
+        // passes 64 bits.
+        const embed_u64 ticks = (embed_u64)count.QuadPart;
+        const embed_u64 each = (embed_u64)rate.QuadPart;
+        return ((ticks / each) * 1000000000u) + (((ticks % each) * 1000000000u) / each);
 #else
     struct timespec ts;
     (void)clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+    // Explicit casts change the sign of two counts that are above zero.
+    return ((embed_u64)ts.tv_sec * 1000000000u) + (embed_u64)ts.tv_nsec;
 #endif
     }
 

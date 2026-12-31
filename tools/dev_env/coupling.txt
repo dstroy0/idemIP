@@ -17,5 +17,7 @@ src/dns/resolver.c | rslv_path | gives | 1 | IDEMIP_ERR | each path is of versio
 src/igmp/querier.c | querier_send | gives | 1 | own | the send path gave querier_own this address for this same interface, and it chooses the same one where the caller names none
 src/ip/ip6_path.c | path6_host | gives | 1 | args->dst | path6_choose has looked for the owner of the address, and this call takes the MTU, which is the one of each address
 src/nd/ndp.c | ndp_prefix | reads | 1 | nd->status | the one refusal is of a prefix longer than 128 bits, and prefix_set and the test of 64 bits refuse that one too
+src/netif/dslite_if.c | dslite_ask | gives | 1 | io->tick_args.rand | the resolver adds the word to its own pool, and a zero leaves that pool as unpredictable as it was
+src/netif/ip6_config.c | conf6_tunnel | gives | 1 | conf6_random(work) | dslite_if gives the word to the resolver, which adds it to its own pool, and a zero leaves that pool as unpredictable as it was
 src/nd/ndp.c | ndp_ask_nat64 | gives | 1 | ndp_random(work) | the resolver adds the word to its own pool, and a zero leaves that pool as unpredictable as it was
 src/tcp/tcp_out.c | tcp_out_path | gives | 1 | IDEMIP_ERR | each path is of version 4 or 6, and the call for its version writes the status

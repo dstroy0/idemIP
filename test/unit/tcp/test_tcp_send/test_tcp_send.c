@@ -2173,7 +2173,8 @@ void test_an_application_takes_the_data_of_a_syn(void)
     tick_at(g_now + 1u);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1u, g_logged, "the peer has no connection yet");
     // A tick leaves another TCB in the operand block, so the numbers of this one come out of the table again.
-    const embed_u32 first = (loaded(pcb), table()->vars.iss + 1u);
+    (void)loaded(pcb);
+    const embed_u32 first = table()->vars.iss + 1u;
     receive(IRS + 51u, first, IDEMIP_TCP_ACK, 0u);
     TEST_ASSERT_EQUAL_INT(IDEMIP_TCP_STATE_ESTABLISHED, (loaded(pcb), table()->state));
     tick_at(g_now + 1u);
@@ -2591,7 +2592,6 @@ static embed_u32 wait_of(embed_u16 pcb)
     return io()->until_ms;
 }
 
-// RFC 9937 sec 6.4: "It is RECOMMENDED that implementations use pacing to reduce the burstiness of data traffic."
 // The burst goes at once. Each later segment goes alone, at its time and not one millisecond before it.
 static void expect_pace(embed_bool slow_start, embed_u32 gap)
 {
@@ -2609,6 +2609,8 @@ static void expect_pace(embed_bool slow_start, embed_u32 gap)
 }
 
 // 125 percent of 2000 octets in 200 ms is 12.5 octets in each millisecond, so 100 octets take 8 ms.
+//
+// RFC 9937 sec 6.4: "It is RECOMMENDED that implementations use pacing to reduce the burstiness of data traffic."
 void test_a_window_goes_out_over_its_round_trip(void)
 {
 #if IDEMIP_ENABLE_TCP_PACING
@@ -2619,6 +2621,8 @@ void test_a_window_goes_out_over_its_round_trip(void)
 }
 
 // Slow start has two times its window in a round trip, so 100 octets take 5 ms.
+//
+// RFC 9937 sec 6.4: "It is RECOMMENDED that implementations use pacing to reduce the burstiness of data traffic."
 void test_a_slow_start_has_a_pace_that_doubles_its_window(void)
 {
 #if IDEMIP_ENABLE_TCP_PACING

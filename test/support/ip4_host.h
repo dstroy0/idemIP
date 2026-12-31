@@ -428,7 +428,7 @@ static inline void paths_up(void)
                                        .arp = u.arp,
                                        .ip4_addr = u.ip4_addr,
                                        .icmp_in = u.icmp_in,
-                                       .igmp = u.igmp,
+                                       .group.igmp = u.igmp,
                                        .output = u.output};
 #if IDEMIP_RUNS_RESOLVER
     di->bind_args.resolver = u.names.resolver;

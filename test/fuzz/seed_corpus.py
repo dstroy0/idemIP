@@ -432,6 +432,7 @@ def seeds():
     out6 = bytes.fromhex("20014860000000000000000000008888")
     echo6 = ip6(58, icmp6(128, 0, bytes(4) + b"abcd", src=out6), src=out6)
     whole6 = ip4(41, ip6(17, udp(b"idemip" * 8, src=REMOTE_IP6, dst=LOCAL_IP6, v6=True)))[20:]
+    world6 = ip6(17, udp(b"idemip" * 8, src=out6, dst=LOCAL_IP6, v6=True), src=out6)
     for name, data, why in (
             ("echo", record(link + ip4(41, echo6)), "sec 5: an Echo Request of the provider"),
             ("udp", record(link + ip4(41, whole6)), "sec 9.2: a packet of the domain"),
@@ -440,11 +441,29 @@ def seeds():
             ("spoofed", record(link + ip4(41, echo6, src=bytes([192, 0, 2, 77]))), "sec 9.2: two sources that do not agree"),
             ("nested", record(link + ip4(41, ip6(41, echo6, src=out6))), "a tunnel in the tunnel, which nobody has"),
             ("short", record(link + ip4(41, echo6[:39])), "a packet that ends in its header"),
-            ("fragments", record(link + ip4(41, whole6[:48], flags=1, ident=0x4141),
-                                 link + ip4(41, whole6[48:], offset=6, ident=0x4141)), "RFC 4213 sec 3.6: two fragments"),
+            ("fragments", record(link + ip4(41, world6[:48], flags=1, ident=0x4141),
+                                 link + ip4(41, world6[48:], offset=6, ident=0x4141)), "RFC 4213 sec 3.6: two fragments"),
             ("probe", record(link + ip4(41, ip6(58, icmp6(135, 0, bytes(4) + LOCAL_IP6, src=out6), src=out6, hops=255))),
              "RFC 4213 sec 3.8: the probe of a neighbor")):
         s.append(("sixrd_" + name, data, "RFC 5969 " + why if why.startswith("sec") else why))
+
+    # --- RFC 6333, a datagram in a packet of the AFTR ----------------------------
+    link6 = eth(LOCAL_MAC, REMOTE_MAC, ETHERTYPE_IPV6)
+    b4 = bytes([192, 0, 0, 2])
+    far4 = bytes([203, 0, 113, 9])
+    echo4 = ip4(1, icmp4(8, 0, 1, b"abcd"), src=far4, dst=b4)
+    long4 = ip4(17, udp(b"idemip" * 8, src=far4, dst=b4), src=far4, dst=b4)
+    for name, data, why in (
+            ("echo", record(link6 + ip6(4, echo4)), "sec 5.2: an Echo Request from the far side of the AFTR"),
+            ("udp", record(link6 + ip6(4, long4)), "sec 5.2: a datagram for this end"),
+            ("stranger", record(link6 + ip6(4, echo4, src=out6)), "a packet of a node that is no AFTR"),
+            ("nested", record(link6 + ip6(4, ip4(41, echo6, src=far4, dst=b4))), "a tunnel in the tunnel, which nobody has"),
+            ("again", record(link6 + ip6(4, ip4(17, udp(b"x", src=far4, dst=far4), src=far4, dst=far4))),
+             "a datagram that has no way but the tunnel"),
+            ("short", record(link6 + ip6(4, echo4[:19])), "a datagram that ends in its header"),
+            ("fragments", record(link6 + ip6(44, bytes([4, 0, 0, 1]) + b"BBBB" + long4[:48]),
+                                 link6 + ip6(44, bytes([4, 0, 0, 48]) + b"BBBB" + long4[48:])), "sec 5.3: two fragments")):
+        s.append(("dslite_" + name, data, "RFC 6333 " + why if why.startswith("sec") else why))
 
     # --- the short ones the first checks turn away ---------------------------
     s.append(("runt", record(b"\x01\x02\x03"),
