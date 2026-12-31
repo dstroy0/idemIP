@@ -13,7 +13,9 @@ repair and the code of the defect, so the tool can put the defect back. It compi
 with it, and runs the case alone. The case must pass with no defect and must fail with it.
 
 The build needs IDEMIP_CASE_SELECT=ON, and IDEMIP_LTO=OFF so that an object file can take the place of its member in the
-library. A defect in code that one build does not have takes a second build, and one build that shows it is enough.
+library. A defect in code that one build does not have takes a second build, and one build that shows it is enough. A read
+past the end of an object can change no result, so it takes a build with the sanitizers. That build needs the suites of
+such defects alone, and a case whose suite is not there does not run.
 
 The tool judges the defects of the register alone. A repair with no part there does not show.
 """

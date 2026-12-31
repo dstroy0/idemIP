@@ -20,8 +20,7 @@ int UnityTestMatches(void);
 
 int UnityTestMatches(void)
 {
-    // cellul loads the last word of a text whole, so these two have room for it. Unity has the name of the case, and
-    // the load of its last word stays in the aligned word that has its end.
+    // cellul loads the last word of a text whole, so these two have room for it.
     static const char variable[EMBED_SIZEOF("IDEMIP_CASE") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_CASE";
     static const char first[EMBED_SIZEOF("IDEMIP_FIRST_FAULT") + MMGR_SWAR_BYTES - 1u] = "IDEMIP_FIRST_FAULT";
     static char wanted[NAME_MAX_BYTES + MMGR_SWAR_BYTES];
@@ -33,8 +32,13 @@ int UnityTestMatches(void)
     {
         return 1;
     }
-    return EMBED_CALL(cellul.eq, CatenaFinitaCfg, .src = Unity.CurrentTestName, .other = wanted, .cap = NAME_MAX_BYTES,
-                      .ci = EMBED_FALSE)
-               ? 1
-               : 0;
+    // The name that Unity has is a literal with no room behind its end, so the compare takes one octet of it at a time.
+    // A load of a whole word there stops a build with the sanitizers.
+    embed_iword verdict = MMGR_SWAR_GO;
+    for (embed_u32 at = 0u; verdict == MMGR_SWAR_GO; at++)
+    {
+        verdict = EMBED_CALL(cellul.step_byte, VerboProgrediorCfg, .byte_left = (embed_u8)Unity.CurrentTestName[at],
+                             .byte_right = (embed_u8)wanted[at]);
+    }
+    return verdict == MMGR_SWAR_YES ? 1 : 0;
 }

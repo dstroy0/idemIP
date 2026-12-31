@@ -406,3 +406,11 @@ src/ip/ip6_path.c
 test_sixrd_link.test_native_ipv6_goes_before_the_tunnel
 -        way.rank = (tunnel && way.rank == PATH6_ROUTE) ? PATH6_DEFAULT : way.rank;
 +        way.rank = (tunnel && way.rank == PATH6_NONE) ? PATH6_DEFAULT : way.rank;
+
+[the search in a label of the name of an AFTR reads past the end of the option]
+src/netif/dslite_if.c
+test_dslite_if.test_a_name_that_no_question_can_have_is_refused
+-        if (EMBED_CALL(memor.chr, MemoriaCfg, .src = out + at, .val = (embed_u8)'.', .bytes = label) != EMBED_NULL ||
+-            EMBED_CALL(memor.chr, MemoriaCfg, .src = out + at, .val = 0u, .bytes = label) != EMBED_NULL)
++        if (EMBED_CALL(memor.chr, MemoriaCfg, .src = name + at + 1u, .val = (embed_u8)'.', .bytes = label) != EMBED_NULL ||
++            EMBED_CALL(memor.chr, MemoriaCfg, .src = name + at + 1u, .val = 0u, .bytes = label) != EMBED_NULL)
